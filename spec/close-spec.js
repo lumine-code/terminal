@@ -52,6 +52,44 @@ describe("closing from a focused terminal", () => {
     expect(document.activeElement).toBe(focused);
   });
 
+  it("moves focus from the startup retry button into the terminal once it is ready", async () => {
+    const workspace = lumine.workspace;
+    lumine.commands.dispatch(workspace.getElement(), "terminal:open-bottom-dock");
+    terminal = workspace.getBottomDock().getActivePaneItem();
+    const element = terminal.element;
+    let attempts = 0;
+    const retry = Promise.withResolvers();
+    spyOn(element, "waitForShellEnvironment").and.callFake(() => {
+      if (++attempts === 1) return Promise.reject(new Error("Shell environment unavailable"));
+      return retry.promise;
+    });
+
+    await expectAsync(element.ready()).toBeRejectedWithError("Shell environment unavailable");
+    const button = element.querySelector(".terminal__btn-restart");
+    button.focus();
+    button.click();
+    expect(document.activeElement).toBe(element);
+
+    retry.resolve();
+    await element.ready();
+    expect(document.activeElement).toBe(element.terminal.textarea);
+  });
+
+  it("reveals and focuses a restored terminal in a hidden side dock", async () => {
+    const workspace = lumine.workspace;
+    const dock = workspace.getRightDock();
+    terminal = terminalPackage.deserializeTerminalModel({ uri: terminalPackage.generateUri() });
+    await workspace.open(terminal, { location: "right", activatePane: false });
+    expect(dock.isVisible()).toBeFalse();
+
+    terminalPackage.focus();
+    expect(dock.isVisible()).toBeTrue();
+    expect(workspace.getActivePane()).toBe(workspace.paneForItem(terminal));
+
+    await terminal.element.ready();
+    expect(document.activeElement).toBe(terminal.element.terminal.textarea);
+  });
+
   function closeKeystroke(target, { shell = false } = {}) {
     const isDarwin = !shell && process.platform === "darwin";
     const event = new KeyboardEvent("keydown", {
