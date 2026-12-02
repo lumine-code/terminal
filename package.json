@@ -64,8 +64,8 @@
     }
   },
   "dependencies": {
-    "@lumine-code/etch": "github:lumine-code/etch#1d3f2b8886780e738d1aa973e6cc23c91060b926",
-    "@lumine-code/node-pty": "github:lumine-code/node-pty#bdc533508b103a4309fd969b1f793914ff4847b7",
+    "@lumine-code/etch": "github:lumine-code/etch#9978f8e07ac91c53c6d618afc715e6c79016d81e",
+    "@lumine-code/node-pty": "github:lumine-code/node-pty#332c849fc1bd39f3b13379e44eb31a823408e33c",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/addon-image": "^0.9.0",
     "@xterm/addon-ligatures": "^0.10.0",
@@ -76,7 +76,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@lumine-code/fs-temp": "github:lumine-code/fs-temp#eca4fa194dda72a299716e37f2db345a330b2f9c",
+    "@lumine-code/fs-temp": "github:lumine-code/fs-temp#4d180e66a6f27cf64ec980b3a335ce43cded3522",
     "@playwright/test": "^1.65.1",
     "eslint": "^10.16.0",
     "eslint-config-prettier": "^10.1.9",
@@ -85,7 +85,7 @@
     "prettier": "^3.10.1"
   },
   "allowScripts": {
-    "github:lumine-code/node-pty#bdc533508b103a4309fd969b1f793914ff4847b7": true
+    "github:lumine-code/node-pty#332c849fc1bd39f3b13379e44eb31a823408e33c": true
   },
   "consumedServices": {
     "open-external": {
