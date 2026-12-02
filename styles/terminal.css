@@ -8,11 +8,22 @@ terminal-view {
 }
 
 .terminal__main {
+  position: relative;
   height: 95%;
   width: auto;
   flex: auto;
   display: flex;
   flex-direction: column;
+}
+
+.terminal__main > .dock-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background-color: var(
+    --terminal-internal-operative-background-color,
+    var(--tool-panel-background-color)
+  );
 }
 
 .terminal__terminal {

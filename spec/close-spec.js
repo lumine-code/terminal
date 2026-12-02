@@ -29,6 +29,29 @@ describe("closing from a focused terminal", () => {
     await wait(0);
   }
 
+  it("shows a loading view on dispatch and leaves focus with the editor after PTY readiness", async () => {
+    const workspace = lumine.workspace;
+    const dock = workspace.getBottomDock();
+    const environment = Promise.withResolvers();
+    spyOn(lumine.runtime, "whenShellEnvironmentLoaded").and.returnValue(environment.promise);
+    centerEditor.getElement().focus();
+    const focused = document.activeElement;
+
+    lumine.commands.dispatch(workspace.getElement(), "terminal:open-bottom-dock");
+    terminal = dock.getActivePaneItem();
+    expect(dock.isVisible()).toBeTrue();
+    expect(terminal.element.querySelector("[role=status]").textContent).toBe("Starting terminal…");
+    expect(document.activeElement).toBe(terminal.element);
+
+    workspace.getCenter().getActivePane().activate();
+    expect(document.activeElement).toBe(focused);
+
+    environment.resolve();
+    await terminal.element.ready();
+    expect(terminal.element.querySelector(".dock-loading")).toBeNull();
+    expect(document.activeElement).toBe(focused);
+  });
+
   function closeKeystroke(target, { shell = false } = {}) {
     const isDarwin = !shell && process.platform === "darwin";
     const event = new KeyboardEvent("keydown", {

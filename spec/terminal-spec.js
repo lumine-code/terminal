@@ -658,6 +658,7 @@ describe("Terminal", () => {
 
     beforeEach(() => {
       spyOn(Terminal, "open");
+      spyOn(lumine.workspace, "showDockItem");
 
       let treeView = document.createElement("div");
       treeView.classList.add("tree-view");
@@ -674,7 +675,14 @@ describe("Terminal", () => {
     });
 
     function lastOpen() {
-      let [uri, options] = Terminal.open.calls.mostRecent().args;
+      let uri, options;
+      if (lumine.workspace.showDockItem.calls.any()) {
+        let item;
+        [item, options] = lumine.workspace.showDockItem.calls.mostRecent().args;
+        uri = item.getURI();
+      } else {
+        [uri, options] = Terminal.open.calls.mostRecent().args;
+      }
       return { cwd: new URL(uri).searchParams.get("cwd"), options };
     }
 
