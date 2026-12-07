@@ -65,7 +65,7 @@
   },
   "dependencies": {
     "@lumine-code/etch": "github:lumine-code/etch#912a7e8a8fb09c47f1cd57f62b0e27268f89c9c6",
-    "@lumine-code/node-pty": "github:lumine-code/node-pty#882f2e2c037e7e11ba8c67a148b8e8973973c783",
+    "@lumine-code/node-pty": "github:lumine-code/node-pty#85f08dae800509fee77daba7853183bd50ba8ee4",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/addon-image": "^0.9.0",
     "@xterm/addon-ligatures": "^0.10.0",
@@ -85,7 +85,7 @@
     "prettier": "^3.10.1"
   },
   "allowScripts": {
-    "github:lumine-code/node-pty#882f2e2c037e7e11ba8c67a148b8e8973973c783": true
+    "github:lumine-code/node-pty#85f08dae800509fee77daba7853183bd50ba8ee4": true
   },
   "consumedServices": {
     "open-external": {
