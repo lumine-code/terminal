@@ -8,6 +8,7 @@ const { Pty, PtyHost } = require("../lib/pty");
 const { configSchema } = require("../package.json");
 const childProcess = require("node:child_process");
 const { EventEmitter } = require("node:events");
+const timers = require("node:timers");
 
 const { activatePackage, wait, registerRendererPtyModule } = require("./helpers");
 registerRendererPtyModule(TerminalElement, { Pty, PtyHost });
@@ -2215,13 +2216,20 @@ describe("Pty", () => {
       Object.defineProperty(process, "platform", { value: savedPlatform });
     });
 
-    async function launchedPty(pid = 4242) {
-      let pty = new Pty();
+    async function launchedPty(pid = 4242, hostOptions) {
+      let pty = new Pty(undefined, hostOptions);
       await pty.launch({ file: "cmd.exe" });
       // What the shell reports once it is running, and the root of the tree
       // the sweep is about.
       pty.meta.pid = pid;
       return pty;
+    }
+
+    function killMessages(worker) {
+      return worker.stdin.write.calls
+        .allArgs()
+        .map(([raw]) => JSON.parse(raw))
+        .filter((message) => message.type === "kill");
     }
 
     // A program that spawns its own helpers leaves more than one level behind,
@@ -2230,19 +2238,90 @@ describe("Pty", () => {
       let pty = await launchedPty();
       let sibling = await launchedPty(4243);
       const helper = new EventEmitter();
-      const spawn = spyOn(childProcess, "spawn").and.returnValue(helper);
+      const spawn = spyOn(childProcess, "spawn").and.callFake(() => {
+        pty.kill();
+        pty.forceKill();
+        return helper;
+      });
       const report = spyOn(require("../lib/log"), "error");
+      const data = jasmine.createSpy("retired terminal data");
+      pty.onData(data);
 
       pty.kill();
+      expect(pty.destroyed).toBe(true);
+      expect(killMessages(pty.process)).toEqual([]);
+      pty.process.stdout._trigger("data", { type: "data", id: pty.id, payload: "late" });
+      expect(data).not.toHaveBeenCalled();
       helper.emit("close", 1, null);
 
       expect(spawn.calls.allArgs()).toEqual([
         ["taskkill", ["/PID", "4242", "/T", "/F"], { windowsHide: true, stdio: "ignore" }],
       ]);
-      expect(pty.destroyed).toBe(true);
+      expect(killMessages(pty.process)).toEqual([{ type: "kill", id: pty.id, payload: {} }]);
       expect(sibling.destroyed).toBe(false);
       expect(sibling.host.destroyed).toBe(false);
       expect(report).not.toHaveBeenCalled();
+      sibling.forceKill();
+    });
+
+    it("retires an active session when its shared host ends and waits for every sweep", async () => {
+      const first = await launchedPty();
+      const second = await launchedPty(4243);
+      const firstHelper = new EventEmitter();
+      const secondHelper = new EventEmitter();
+      spyOn(childProcess, "spawn").and.returnValues(firstHelper, secondHelper);
+      const oldWorker = first.process;
+
+      first.kill();
+      expect(second.destroyed).toBe(false);
+      PtyHost.releaseShared();
+      expect(second.destroyed).toBe(true);
+      expect(first.host.destroyed).toBe(true);
+      expect(oldWorker.stdin.end).not.toHaveBeenCalled();
+      expect(oldWorker.kill).not.toHaveBeenCalled();
+
+      const next = new Pty();
+      await next.booted();
+      expect(next.host).not.toBe(first.host);
+
+      firstHelper.emit("close", 0, null);
+      expect(killMessages(oldWorker)).toEqual([{ type: "kill", id: first.id, payload: {} }]);
+      expect(oldWorker.kill).not.toHaveBeenCalled();
+      secondHelper.emit("close", 0, null);
+      expect(killMessages(oldWorker)).toEqual([
+        { type: "kill", id: first.id, payload: {} },
+        { type: "kill", id: second.id, payload: {} },
+      ]);
+      expect(oldWorker.stdin.end).toHaveBeenCalledTimes(1);
+      expect(oldWorker.kill).toHaveBeenCalledTimes(1);
+      expect(next.host.destroyed).toBe(false);
+    });
+
+    it("stops a stuck sweep and releases a dedicated worker at the deadline", async () => {
+      const pty = await launchedPty(4242, { dedicated: true });
+      const helper = new EventEmitter();
+      helper.kill = jasmine.createSpy("kill helper");
+      spyOn(childProcess, "spawn").and.returnValue(helper);
+      const timer = { unref() {} };
+      const schedule = spyOn(timers, "setTimeout").and.returnValue(timer);
+      const cancel = spyOn(timers, "clearTimeout");
+
+      pty.kill();
+      expect(pty.destroyed).toBe(true);
+      expect(pty.process.kill).not.toHaveBeenCalled();
+      expect(killMessages(pty.process)).toEqual([]);
+
+      const deadlines = schedule.calls
+        .allArgs()
+        .filter(([, milliseconds]) => milliseconds === 2000);
+      expect(deadlines.length).toBe(1);
+      deadlines[0]?.[0]();
+      expect(cancel).toHaveBeenCalledWith(timer);
+      expect(helper.kill).toHaveBeenCalledTimes(1);
+      expect(pty.process.kill).toHaveBeenCalledTimes(1);
+      helper.emit("close", 0, null);
+      expect(killMessages(pty.process)).toEqual([{ type: "kill", id: pty.id, payload: {} }]);
+      expect(pty.process.kill).toHaveBeenCalledTimes(1);
     });
 
     it("leaves the tree alone on every other platform", async () => {
@@ -2265,6 +2344,17 @@ describe("Pty", () => {
       pty.kill();
 
       expect(spawn).not.toHaveBeenCalled();
+    });
+
+    it("does not sweep a PID after the worker reports that the shell exited", async () => {
+      const pty = await launchedPty();
+      const spawn = spyOn(childProcess, "spawn");
+      pty.handleMessage({ type: "exit", payload: { exitCode: 0 } });
+
+      pty.kill();
+
+      expect(spawn).not.toHaveBeenCalled();
+      expect(pty.destroyed).toBe(true);
     });
 
     it("survives a sweep that cannot be spawned", async () => {
