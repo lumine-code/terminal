@@ -47,19 +47,20 @@ test.describe("Terminal link gestures", () => {
       lumine.workspace.open = async (target) => {
         window.linkTest.opened.push(target);
       };
-      const dispatch = lumine.commands.dispatch.bind(lumine.commands);
-      lumine.commands.dispatch = (target, command, detail) => {
-        if (command === "launcher:open") {
+      const terminalPane = lumine.workspace.paneForItem(element.model);
+      const launcher = lumine.packages.serviceHub.provide("launcher", "1.0.0", {
+        async open({ path, pane, initialLine, initialColumn, uriFragment }) {
           window.linkTest.launcher.push({
-            path: detail.path,
-            terminalTarget: target === element,
-            initialLine: detail.initialLine ?? null,
-            initialColumn: detail.initialColumn ?? null,
+            path,
+            terminalPane: Boolean(terminalPane) && pane === terminalPane,
+            initialLine: initialLine ?? null,
+            initialColumn: initialColumn ?? null,
+            uriFragment: uriFragment ?? null,
           });
-          return true;
-        }
-        return dispatch(target, command, detail);
-      };
+        },
+        async create() {},
+      });
+      window.addEventListener("unload", () => launcher.dispose(), { once: true });
       element.terminal.reset();
       element.terminal.focus();
     }, TERMINAL_ELEMENT_SELECTOR);
@@ -128,11 +129,12 @@ test.describe("Terminal link gestures", () => {
       const targetPath = path.join(temporaryRoot, "link.txt");
       await fs.promises.writeFile(targetPath, "fixture");
       const target = kind === "web URL" ? "https://link.example.com/" : targetPath;
+      const fragment = "#section";
       const text =
         kind === "web URL"
           ? target
           : kind === "OSC 8"
-            ? `\x1b]8;;${pathToFileURL(targetPath).href}\x07link\x1b]8;;\x07`
+            ? `\x1b]8;;${pathToFileURL(targetPath).href}${fragment}\x07link\x1b]8;;\x07`
             : `${targetPath}:12:4`;
       await write(`${text}  ordinary text\r\n`);
       const point = await pointAt();
@@ -179,9 +181,10 @@ test.describe("Terminal link gestures", () => {
           .toEqual([
             {
               path: targetPath,
-              terminalTarget: true,
+              terminalPane: true,
               initialLine: kind === "local path" ? 11 : null,
               initialColumn: kind === "local path" ? 3 : null,
+              uriFragment: kind === "OSC 8" ? fragment : null,
             },
           ]);
         expect(await page.evaluate(() => window.linkTest.opened)).toEqual([]);

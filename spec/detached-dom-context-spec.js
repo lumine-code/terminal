@@ -18,6 +18,27 @@ describe("terminal commands across DOM realms", () => {
     const input = extra.getDocument().createElement("input");
     expect(main.describeFocus(input)).toEqual({ type: "element", element: input });
   });
+  it("passes the pane in the terminal's auxiliary window to Launcher", async () => {
+    const pane = extra.getEditorContainer().getActivePane();
+    const { TerminalElement } = require("../lib/element");
+    const terminal = TerminalElement.create();
+    const open = jasmine.createSpy("Launcher open").and.resolveTo();
+    const provider = lumine.packages.serviceHub.provide("launcher", "1.0.0", {
+      open,
+      create: async () => {},
+    });
+    try {
+      pane.getElement().appendChild(terminal);
+      const path = "diagnostic.js";
+
+      await terminal.activateLocalPathLink({ altKey: true, button: 0 }, path);
+
+      expect(open).toHaveBeenCalledOnceWith({ path, pane });
+    } finally {
+      terminal.remove();
+      provider.dispose();
+    }
+  });
   it("restores the command window's focus after another window updates global history", () => {
     const local = extra.getDocument().createElement("input");
     const other = document.createElement("input");

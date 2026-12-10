@@ -86,6 +86,7 @@ The terminal treats CSS custom properties on `:root` as the source of truth for 
 - `launcher.provider`: provided to create new terminal items through Launcher.
 - `background-tips.provider`: provided to explain terminal actions in an empty workspace.
 - [`terminal`](docs/terminal.md): provided to let other packages open terminals and run commands in them.
+- `launcher`: consumed to choose how and where local terminal links open.
 - `open-external`: consumed to open or reveal local paths through registered external handlers.
 - `mcp.bridge`: consumed to pass this window's bridge address to terminal processes.
 

@@ -3,6 +3,7 @@ const path = require("node:path");
 describe("Terminal service payload ownership", () => {
   let main, state, hub, leases, consumers;
   const definitions = [
+    ["launcher", "1.0.0", "consumeLauncher", "getLauncher"],
     ["open-external", "1.0.0", "consumeOpenExternal", "getOpenExternal"],
     ["mcp.bridge", "1.1.0", "consumeMcpBridge", "getMcpBridge"],
   ];

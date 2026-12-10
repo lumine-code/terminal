@@ -1013,15 +1013,26 @@ describe("TerminalElement", () => {
     });
   });
 
+  function provideLauncher() {
+    const launcher = jasmine.createSpyObj("launcher", ["open", "create"]);
+    launcher.open.and.resolveTo({});
+    const launcherLease = lumine.packages.serviceHub.provide("launcher", "1.0.0", launcher);
+    return { launcher, launcherLease };
+  }
+
   describe("activateLink()", () => {
     const { pathToFileURL, fileURLToPath } = require("url");
     const fs = require("node:fs/promises");
     const WEB_URI = "https://example.com/";
+    let launcher, launcherLease, pane;
 
     beforeEach(() => {
+      ({ launcher, launcherLease } = provideLauncher());
+      pane = lumine.workspace.getCenter().getActivePane();
       spyOn(lumine.workspace, "open");
-      spyOn(lumine.commands, "dispatch").and.returnValue(true);
     });
+
+    afterEach(() => launcherLease.dispose());
 
     it("opens nothing and shows no notification on a plain click", async () => {
       spyOn(lumine.notifications, "addInfo");
@@ -1098,9 +1109,10 @@ describe("TerminalElement", () => {
       let filePath = path.join(tmpdir, "linked.txt");
       await fs.writeFile(filePath, "hello");
       let uri = pathToFileURL(filePath).href;
-      await element.activateLink({ altKey: true, button: 0 }, uri);
-      expect(lumine.commands.dispatch).toHaveBeenCalledOnceWith(element, "launcher:open", {
+      expect(await element.activateLink({ altKey: true, button: 0 }, uri)).toBe(true);
+      expect(launcher.open).toHaveBeenCalledOnceWith({
         path: fileURLToPath(uri),
+        pane,
       });
       expect(lumine.workspace.open).not.toHaveBeenCalled();
       expect(lumine.shell.openExternal).not.toHaveBeenCalled();
@@ -1109,8 +1121,9 @@ describe("TerminalElement", () => {
     it("chooses an opener for a directory link", async () => {
       let uri = pathToFileURL(tmpdir).href;
       await element.activateLink({ altKey: true, button: 0 }, uri);
-      expect(lumine.commands.dispatch).toHaveBeenCalledOnceWith(element, "launcher:open", {
+      expect(launcher.open).toHaveBeenCalledOnceWith({
         path: tmpdir,
+        pane,
       });
       expect(lumine.shell.openPath).not.toHaveBeenCalled();
       expect(lumine.workspace.open).not.toHaveBeenCalled();
@@ -1126,8 +1139,9 @@ describe("TerminalElement", () => {
       await fs.symlink(target, link, "junction");
       let uri = pathToFileURL(link).href;
       await element.activateLink({ altKey: true, button: 0 }, uri);
-      expect(lumine.commands.dispatch).toHaveBeenCalledOnceWith(element, "launcher:open", {
+      expect(launcher.open).toHaveBeenCalledOnceWith({
         path: link,
+        pane,
       });
       expect(lumine.shell.openPath).not.toHaveBeenCalled();
       expect(lumine.workspace.open).not.toHaveBeenCalled();
@@ -1143,7 +1157,7 @@ describe("TerminalElement", () => {
       );
 
       expect(lumine.shell.openPath).toHaveBeenCalledOnceWith(fileURLToPath(uri));
-      expect(lumine.commands.dispatch).not.toHaveBeenCalled();
+      expect(launcher.open).not.toHaveBeenCalled();
       expect(lumine.workspace.open).not.toHaveBeenCalled();
     });
 
@@ -1153,7 +1167,7 @@ describe("TerminalElement", () => {
       );
 
       expect(lumine.shell.openExternal).toHaveBeenCalledOnceWith(WEB_URI);
-      expect(lumine.commands.dispatch).not.toHaveBeenCalled();
+      expect(launcher.open).not.toHaveBeenCalled();
       expect(lumine.shell.openPath).not.toHaveBeenCalled();
     });
 
@@ -1164,7 +1178,7 @@ describe("TerminalElement", () => {
 
       expect(lumine.shell.openExternal).toHaveBeenCalledOnceWith(WEB_URI);
       expect(lumine.shell.showItemInFolder).not.toHaveBeenCalled();
-      expect(lumine.commands.dispatch).not.toHaveBeenCalled();
+      expect(launcher.open).not.toHaveBeenCalled();
       expect(lumine.workspace.open).not.toHaveBeenCalled();
     });
 
@@ -1176,7 +1190,7 @@ describe("TerminalElement", () => {
         expect(await element.activateLink(event, WEB_URI)).toBe(false);
       }
       expect(lumine.shell.openExternal).not.toHaveBeenCalled();
-      expect(lumine.commands.dispatch).not.toHaveBeenCalled();
+      expect(launcher.open).not.toHaveBeenCalled();
       expect(lumine.workspace.open).not.toHaveBeenCalled();
     });
 
@@ -1188,7 +1202,7 @@ describe("TerminalElement", () => {
       );
 
       expect(lumine.shell.showItemInFolder).toHaveBeenCalledOnceWith(tmpdir);
-      expect(lumine.commands.dispatch).not.toHaveBeenCalled();
+      expect(launcher.open).not.toHaveBeenCalled();
       expect(lumine.workspace.open).not.toHaveBeenCalled();
     });
 
@@ -1197,7 +1211,7 @@ describe("TerminalElement", () => {
       await element.activateLink({ altKey: true, button: 0 }, uri);
       expect(lumine.shell.openExternal).not.toHaveBeenCalled();
       expect(lumine.workspace.open).not.toHaveBeenCalled();
-      expect(lumine.commands.dispatch).not.toHaveBeenCalled();
+      expect(launcher.open).not.toHaveBeenCalled();
     });
 
     it("ignores a malformed file link", async () => {
@@ -1209,7 +1223,7 @@ describe("TerminalElement", () => {
       await element.activateLink({ altKey: true, button: 0 }, "file:///a%2Fb");
       expect(lumine.shell.openExternal).not.toHaveBeenCalled();
       expect(lumine.workspace.open).not.toHaveBeenCalled();
-      expect(lumine.commands.dispatch).not.toHaveBeenCalled();
+      expect(launcher.open).not.toHaveBeenCalled();
     });
 
     it("is wired up as the terminal's OSC 8 link handler", async () => {
@@ -1223,16 +1237,22 @@ describe("TerminalElement", () => {
   });
 
   describe("activateLocalPathLink()", () => {
+    let launcher, launcherLease, pane;
+
     beforeEach(() => {
+      ({ launcher, launcherLease } = provideLauncher());
+      pane = lumine.workspace.getCenter().getActivePane();
       spyOn(lumine.workspace, "open");
-      spyOn(lumine.commands, "dispatch").and.returnValue(true);
     });
+
+    afterEach(() => launcherLease.dispose());
 
     it("passes one-based compiler locations to the chooser as zero-based positions", async () => {
       let filePath = path.join(tmpdir, "diagnostic.js");
       await element.activateLocalPathLink({ altKey: true, button: 0 }, filePath, 12, 4);
-      expect(lumine.commands.dispatch).toHaveBeenCalledOnceWith(element, "launcher:open", {
+      expect(launcher.open).toHaveBeenCalledOnceWith({
         path: filePath,
+        pane,
         initialLine: 11,
         initialColumn: 3,
       });
@@ -1244,8 +1264,9 @@ describe("TerminalElement", () => {
       const filePath = path.join(tmpdir, "diagnostic.js");
       await element.activateLocalPathLink({ altKey: true, button: 0 }, filePath, 12);
 
-      expect(lumine.commands.dispatch).toHaveBeenCalledOnceWith(element, "launcher:open", {
+      expect(launcher.open).toHaveBeenCalledOnceWith({
         path: filePath,
+        pane,
         initialLine: 11,
         initialColumn: 0,
       });
@@ -1261,18 +1282,31 @@ describe("TerminalElement", () => {
       );
 
       expect(lumine.shell.openPath).toHaveBeenCalledOnceWith(filePath);
-      expect(lumine.commands.dispatch).not.toHaveBeenCalled();
+      expect(launcher.open).not.toHaveBeenCalled();
       expect(lumine.shell.showItemInFolder).not.toHaveBeenCalled();
       expect(lumine.workspace.open).not.toHaveBeenCalled();
     });
 
     it("does not fall back to another action when the chooser is unavailable", async () => {
       const filePath = path.join(tmpdir, "diagnostic.js");
-      lumine.commands.dispatch.and.returnValue(false);
+      launcherLease.dispose();
+      const dispatch = spyOn(lumine.commands, "dispatch").and.callThrough();
 
       expect(await element.activateLocalPathLink({ altKey: true, button: 0 }, filePath)).toBe(
         false,
       );
+      expect(dispatch).not.toHaveBeenCalled();
+      expect(lumine.workspace.open).not.toHaveBeenCalled();
+      expect(lumine.shell.openPath).not.toHaveBeenCalled();
+    });
+
+    it("keeps a dismissed Launcher request handled without opening the path", async () => {
+      const filePath = path.join(tmpdir, "diagnostic.js");
+      launcher.open.and.resolveTo(undefined);
+
+      expect(await element.activateLocalPathLink({ altKey: true, button: 0 }, filePath)).toBe(true);
+
+      expect(launcher.open).toHaveBeenCalledOnceWith({ path: filePath, pane });
       expect(lumine.workspace.open).not.toHaveBeenCalled();
       expect(lumine.shell.openPath).not.toHaveBeenCalled();
     });
@@ -1286,7 +1320,7 @@ describe("TerminalElement", () => {
 
       expect(lumine.shell.showItemInFolder.calls.allArgs()).toEqual([[filePath], [tmpdir]]);
       expect(lumine.workspace.open).not.toHaveBeenCalled();
-      expect(lumine.commands.dispatch).not.toHaveBeenCalled();
+      expect(launcher.open).not.toHaveBeenCalled();
       expect(lumine.shell.openPath).not.toHaveBeenCalled();
     });
 
@@ -1304,23 +1338,27 @@ describe("TerminalElement", () => {
       }
       expect(lumine.workspace.open).not.toHaveBeenCalled();
       expect(lumine.shell.showItemInFolder).not.toHaveBeenCalled();
-      expect(lumine.commands.dispatch).not.toHaveBeenCalled();
+      expect(launcher.open).not.toHaveBeenCalled();
     });
   });
 
   describe("links with the open-external service", () => {
-    let service, serviceDisposable;
+    let service, serviceDisposable, launcher, launcherLease, pane;
 
     beforeEach(() => {
+      ({ launcher, launcherLease } = provideLauncher());
+      pane = lumine.workspace.getCenter().getActivePane();
       service = jasmine.createSpyObj("open-external", ["openExternal", "showInFolder"]);
       service.openExternal.and.returnValue(Promise.resolve(""));
       service.showInFolder.and.returnValue(Promise.resolve(""));
       serviceDisposable = TerminalPackage.consumeOpenExternal(service);
       spyOn(lumine.workspace, "open");
-      spyOn(lumine.commands, "dispatch").and.returnValue(true);
     });
 
-    afterEach(() => serviceDisposable.dispose());
+    afterEach(() => {
+      serviceDisposable.dispose();
+      launcherLease.dispose();
+    });
 
     it("opens detected directories through registered external handlers", async () => {
       expect(
@@ -1357,7 +1395,7 @@ describe("TerminalElement", () => {
       expect(service.showInFolder).not.toHaveBeenCalled();
       expect(lumine.shell.showItemInFolder).not.toHaveBeenCalled();
       expect(lumine.workspace.open).not.toHaveBeenCalled();
-      expect(lumine.commands.dispatch).not.toHaveBeenCalled();
+      expect(launcher.open).not.toHaveBeenCalled();
     });
 
     it("uses the system fallback after the service is withdrawn", async () => {
@@ -1382,7 +1420,7 @@ describe("TerminalElement", () => {
       expect(service.showInFolder).toHaveBeenCalledOnceWith(filePath);
       expect(service.openExternal).not.toHaveBeenCalled();
       expect(lumine.shell.showItemInFolder).not.toHaveBeenCalled();
-      expect(lumine.commands.dispatch).not.toHaveBeenCalled();
+      expect(launcher.open).not.toHaveBeenCalled();
       expect(lumine.workspace.open).not.toHaveBeenCalled();
     });
 
@@ -1393,8 +1431,9 @@ describe("TerminalElement", () => {
       await element.activateLocalPathLink({ altKey: true, button: 0 }, filePath, 12, 4);
       await element.activateLink({ altKey: true, button: 0 }, webUri);
 
-      expect(lumine.commands.dispatch).toHaveBeenCalledOnceWith(element, "launcher:open", {
+      expect(launcher.open).toHaveBeenCalledOnceWith({
         path: filePath,
+        pane,
         initialLine: 11,
         initialColumn: 3,
       });
@@ -1416,8 +1455,9 @@ describe("TerminalElement", () => {
 
       expect(service.openExternal).not.toHaveBeenCalled();
       expect(service.showInFolder).not.toHaveBeenCalled();
-      expect(lumine.commands.dispatch).toHaveBeenCalledOnceWith(element, "launcher:open", {
+      expect(launcher.open).toHaveBeenCalledOnceWith({
         path: tmpdir,
+        pane,
       });
     });
   });

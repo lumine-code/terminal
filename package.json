@@ -88,6 +88,11 @@
     "github:lumine-code/node-pty#639008ad2f25f1cd983e9eb15e51a65063d1060f": true
   },
   "consumedServices": {
+    "launcher": {
+      "versions": {
+        "^1.0.0": "consumeLauncher"
+      }
+    },
     "open-external": {
       "versions": {
         "^1.0.0": "consumeOpenExternal"
