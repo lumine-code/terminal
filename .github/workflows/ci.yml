@@ -82,12 +82,8 @@ jobs:
           cache-dependency-path: lumine/package-lock.json
       - name: Install Linux build and headless-display dependencies
         if: runner.os == 'Linux'
-        run: |
-          # A third-party repository on the runner image answering 403 must not
-          # fail the job: the lists this actually needs still fetched, and the
-          # install below stays strict, so a missing package still stops us.
-          sudo apt-get update || true
-          sudo apt-get install -y xvfb libx11-dev libxkbfile-dev libsecret-1-dev
+        working-directory: lumine
+        run: node script/install-headless-dependencies.js xvfb libx11-dev libxkbfile-dev libsecret-1-dev
       # The specs stub `Pty.prototype.spawn`, so the native `node-pty` is never
       # loaded; skip its build with `--ignore-scripts`.
       - name: Install package dependencies
@@ -151,13 +147,18 @@ jobs:
           cache-dependency-path: |
             lumine/package-lock.json
             terminal/package-lock.json
-      - name: Install Linux build and headless-display dependencies
+      - name: Install Linux build, headless-display, and shell dependencies
+        working-directory: lumine
+        shell: bash
+        env:
+          TERMINAL_TEST_SHELL: ${{ matrix.shell }}
         run: |
-          sudo apt-get update || true
-          sudo apt-get install -y xvfb libx11-dev libxkbfile-dev libsecret-1-dev
-      - name: Install ${{ matrix.shell }}
-        if: matrix.shell != 'pwsh'
-        run: sudo apt-get install -y ${{ matrix.shell }}
+          packages=(xvfb libx11-dev libxkbfile-dev libsecret-1-dev)
+          # Use the hosted runner's PowerShell. Install the other shells from Ubuntu.
+          if [[ "$TERMINAL_TEST_SHELL" != "pwsh" ]]; then
+            packages+=("$TERMINAL_TEST_SHELL")
+          fi
+          node script/install-headless-dependencies.js "${packages[@]}"
       - name: Fix zsh completion directory permissions
         if: matrix.shell == 'zsh'
         run: |
