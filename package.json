@@ -102,6 +102,11 @@
       "versions": {
         "^1.1.0": "consumeMcpBridge"
       }
+    },
+    "tree-view.selection": {
+      "versions": {
+        "^1.0.0": "consumeTreeViewSelection"
+      }
     }
   },
   "configSchema": {

@@ -89,6 +89,7 @@ The terminal treats CSS custom properties on `:root` as the source of truth for 
 - `launcher`: consumed to choose how and where local terminal links open.
 - `open-external`: consumed to open or reveal local paths through registered external handlers.
 - `mcp.bridge`: consumed to pass this window's bridge address to terminal processes.
+- `tree-view.selection`: consumed to find the working directory for a clicked tree entry or the current tree selection.
 
 ## Contributing
 

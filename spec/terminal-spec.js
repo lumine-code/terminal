@@ -206,19 +206,20 @@ describe("Terminal", () => {
     it("opens for the tree view's last selection", () => {
       const treeView = document.createElement("div");
       treeView.classList.add("tree-view");
-      const list = document.createElement("ol");
-      list.classList.add("full-menu");
-      const entry = document.createElement("li");
-      entry.classList.add("entry", "selected");
-      entry.getPath = () => __filename;
-      list.appendChild(entry);
-      treeView.appendChild(list);
       workspaceElement.appendChild(treeView);
+      const provider = lumine.packages.serviceHub.provide("tree-view.selection", "1.0.0", {
+        getEntryForTarget: () => null,
+        getSelectionSnapshot: () => ({ paths: [__filename] }),
+      });
 
-      lumine.commands.dispatch(treeView, "terminal:open");
+      try {
+        lumine.commands.dispatch(treeView, "terminal:open");
 
-      expect(openedCwd()).toBe(__filename);
-      expect(lumine.workspace.open.calls.mostRecent().args[1].location).toBe("center");
+        expect(openedCwd()).toBe(__filename);
+        expect(lumine.workspace.open.calls.mostRecent().args[1].location).toBe("center");
+      } finally {
+        provider.dispose();
+      }
     });
   });
 
@@ -484,61 +485,82 @@ describe("Terminal", () => {
   });
 
   describe("getPath()", () => {
-    function buildTreeView() {
-      let treeView = document.createElement("div");
-      treeView.classList.add("tree-view");
-      let list = document.createElement("ol");
-      list.classList.add("tree-view-root", "full-menu", "list-tree");
-      treeView.appendChild(list);
-      return { treeView, list };
-    }
+    let treeView, clicked, selection, provider;
 
-    function buildEntry(list, entryPath, ...classNames) {
-      let entry = document.createElement("li");
-      entry.classList.add("tree-view-row", "entry", ...classNames);
-      entry.getPath = () => entryPath;
-      list.appendChild(entry);
-      return entry;
-    }
+    beforeEach(() => {
+      treeView = document.createElement("div");
+      treeView.classList.add("tree-view");
+      clicked = document.createElement("span");
+      treeView.appendChild(clicked);
+      selection = jasmine.createSpyObj("tree selection", [
+        "getEntryForTarget",
+        "getSelectionSnapshot",
+      ]);
+      selection.getEntryForTarget.and.returnValue(null);
+      selection.getSelectionSnapshot.and.returnValue({
+        paths: ["/project/first.js", "/project/focused.js"],
+        primary: { path: "/project/focused.js" },
+      });
+      provider = lumine.packages.serviceHub.provide("tree-view.selection", "1.0.0", selection);
+    });
+
+    afterEach(() => provider.dispose());
 
     it("reads the clicked tree-view entry rather than the selection", () => {
-      let { list } = buildTreeView();
-      buildEntry(list, "/project/other.js", "file", "selected");
-      let clicked = buildEntry(list, "/project/src/main.js", "file");
+      selection.getEntryForTarget.and.returnValue({ path: "/project/src/main.js", kind: "file" });
+
       expect(Terminal.getPath(clicked)).toBe("/project/src/main.js");
+      expect(selection.getEntryForTarget).toHaveBeenCalledOnceWith(clicked);
+      expect(selection.getSelectionSnapshot).not.toHaveBeenCalled();
     });
 
-    it("falls back to the selection when the click missed every row", () => {
-      let { treeView, list } = buildTreeView();
-      buildEntry(list, "/project/other.js", "file", "selected");
-      expect(Terminal.getPath(treeView)).toBe("/project/other.js");
+    it("uses the first selected path in tree order when the click missed every row", () => {
+      expect(Terminal.getPath(clicked)).toBe("/project/first.js");
+      expect(Terminal.getPath(document.createElement("span"))).toBeNull();
+      expect(selection.getSelectionSnapshot).toHaveBeenCalledTimes(1);
     });
 
-    // A special root's path is a synthetic `special-root://` URI, not a
-    // directory a shell can start in.
-    it("refuses a special-root section header", () => {
-      let { list } = buildTreeView();
-      let specialRoot = buildEntry(
-        list,
-        "special-root://favourites",
-        "directory",
-        "tree-view-special-root",
-      );
-      expect(Terminal.getPath(specialRoot)).toBe(null);
+    it("does not substitute the selection for a synthetic root", () => {
+      selection.getEntryForTarget.and.returnValue({ path: null, kind: "synthetic-root" });
+
+      expect(Terminal.getPath(clicked)).toBeNull();
+      expect(selection.getSelectionSnapshot).not.toHaveBeenCalled();
     });
 
-    // Tabs are `li.tab`, and the path lives on the title element inside.
-    it("reads a tab's path off its title element", () => {
-      let tabBar = document.createElement("ul");
-      tabBar.classList.add("tab-bar");
-      let tab = document.createElement("li");
-      tab.classList.add("tab", "active");
-      let title = document.createElement("div");
-      title.classList.add("title");
-      title.dataset.path = "/project/README.md";
-      tab.appendChild(title);
-      tabBar.appendChild(tab);
-      expect(Terminal.getPath(title)).toBe("/project/README.md");
+    it("releases the tree selection when its provider disappears", () => {
+      provider.dispose();
+
+      expect(Terminal.getPath(clicked)).toBeNull();
+      expect(selection.getEntryForTarget).not.toHaveBeenCalled();
+      expect(selection.getSelectionSnapshot).not.toHaveBeenCalled();
+    });
+
+    it("reads a snapshot from older providers without a target lookup", () => {
+      const older = lumine.packages.serviceHub.provide("tree-view.selection", "1.0.0", {
+        getSelectionSnapshot: () => ({ paths: ["/project/older.js"] }),
+      });
+      try {
+        expect(Terminal.getPath(clicked)).toBe("/project/older.js");
+      } finally {
+        older.dispose();
+      }
+    });
+
+    it("reads the path of the pane item represented by a clicked control", async () => {
+      const workspace = lumine.workspace;
+      const item = await workspace.open(__filename, { opener: "text-editor" });
+      const activeItem = await workspace.open();
+      const control = document.createElement("div");
+      const label = control.appendChild(document.createElement("span"));
+      const registration = workspace.addPaneItemTarget(control, item);
+      try {
+        expect(workspace.getActivePaneItem()).toBe(activeItem);
+        expect(Terminal.getPath(label)).toBe(item.getPath());
+      } finally {
+        registration.dispose();
+      }
+
+      expect(Terminal.getPath(label)).toBeNull();
     });
 
     it("falls back to the first project path when given no target", () => {
@@ -558,7 +580,6 @@ describe("Terminal", () => {
       treeView.appendChild(list);
       entry = document.createElement("li");
       entry.classList.add("tree-view-row", "entry", "file");
-      entry.getPath = () => "/project/src/main.js";
       list.appendChild(entry);
     });
 
@@ -654,7 +675,7 @@ describe("Terminal", () => {
 
   describe("the context-menu commands", () => {
     const ENTRY_PATH = "/project/src/main.js";
-    let entry;
+    let entry, provider;
 
     beforeEach(() => {
       spyOn(Terminal, "open");
@@ -667,12 +688,18 @@ describe("Terminal", () => {
       treeView.appendChild(list);
       entry = document.createElement("li");
       entry.classList.add("tree-view-row", "entry", "file");
-      entry.getPath = () => ENTRY_PATH;
       list.appendChild(entry);
+      provider = lumine.packages.serviceHub.provide("tree-view.selection", "1.0.0", {
+        getEntryForTarget: (target) =>
+          target === entry ? { path: ENTRY_PATH, kind: "file" } : null,
+        getSelectionSnapshot: () => ({ paths: [] }),
+      });
       let workspaceElement = lumine.views.getView(lumine.workspace);
       jasmine.attachToDOM(workspaceElement);
       workspaceElement.appendChild(treeView);
     });
+
+    afterEach(() => provider.dispose());
 
     function lastOpen() {
       let uri, options;
