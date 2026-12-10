@@ -6,6 +6,8 @@ const { Terminal } = require("@xterm/xterm");
 const { FitAddon } = require("@xterm/addon-fit");
 const { Pty, PtyHost } = require("../lib/pty");
 const { configSchema } = require("../package.json");
+const childProcess = require("node:child_process");
+const { EventEmitter } = require("node:events");
 
 const { activatePackage, wait, registerRendererPtyModule } = require("./helpers");
 registerRendererPtyModule(TerminalElement, { Pty, PtyHost });
@@ -2224,26 +2226,33 @@ describe("Pty", () => {
 
     // A program that spawns its own helpers leaves more than one level behind,
     // which is as much as enumerating the shell's own children ever reached.
-    it("takes the whole tree beneath the shell", async () => {
+    it("takes the whole tree beneath the shell and ignores a nonzero helper exit", async () => {
       let pty = await launchedPty();
-      spyOn(pty, "spawn").and.returnValue({ on: () => {} });
+      let sibling = await launchedPty(4243);
+      const helper = new EventEmitter();
+      const spawn = spyOn(childProcess, "spawn").and.returnValue(helper);
+      const report = spyOn(require("../lib/log"), "error");
 
       pty.kill();
+      helper.emit("close", 1, null);
 
-      let [command, args] = pty.spawn.calls.mostRecent().args;
-      expect(command).toBe("taskkill");
-      expect(args).toContain("/T");
-      expect(args).toContain("4242");
+      expect(spawn.calls.allArgs()).toEqual([
+        ["taskkill", ["/PID", "4242", "/T", "/F"], { windowsHide: true, stdio: "ignore" }],
+      ]);
+      expect(pty.destroyed).toBe(true);
+      expect(sibling.destroyed).toBe(false);
+      expect(sibling.host.destroyed).toBe(false);
+      expect(report).not.toHaveBeenCalled();
     });
 
     it("leaves the tree alone on every other platform", async () => {
       let pty = await launchedPty();
       Object.defineProperty(process, "platform", { value: "linux" });
-      spyOn(pty, "spawn");
+      const spawn = spyOn(childProcess, "spawn");
 
       pty.kill();
 
-      expect(pty.spawn).not.toHaveBeenCalled();
+      expect(spawn).not.toHaveBeenCalled();
     });
 
     // Without a shell there is no tree, and a sweep with no root is a
@@ -2251,20 +2260,36 @@ describe("Pty", () => {
     it("sweeps nothing when the shell never reported a pid", async () => {
       let pty = await launchedPty();
       delete pty.meta.pid;
-      spyOn(pty, "spawn");
+      const spawn = spyOn(childProcess, "spawn");
 
       pty.kill();
 
-      expect(pty.spawn).not.toHaveBeenCalled();
+      expect(spawn).not.toHaveBeenCalled();
     });
 
-    // How the absence of `wmic` used to arrive, before it was replaced.
     it("survives a sweep that cannot be spawned", async () => {
       let pty = await launchedPty();
-      spyOn(pty, "spawn").and.throwError("ENOENT");
+      spyOn(childProcess, "spawn").and.throwError("ENOENT");
 
       expect(() => pty.kill()).not.toThrow();
       expect(pty.destroyed).toBe(true);
+    });
+
+    it("reports an asynchronous helper launch failure after closing the session", async () => {
+      let pty = await launchedPty();
+      const helper = new EventEmitter();
+      const failure = new Error("ENOENT");
+      spyOn(childProcess, "spawn").and.returnValue(helper);
+      const report = spyOn(require("../lib/log"), "error");
+
+      pty.kill();
+      expect(pty.destroyed).toBe(true);
+      helper.emit("error", failure);
+      helper.emit("close", -1, null);
+
+      expect(report.calls.allArgs()).toEqual([
+        ["Failed to sweep the terminal's descendants:", failure],
+      ]);
     });
   });
 });
