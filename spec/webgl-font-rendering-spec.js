@@ -1,6 +1,6 @@
 const { Terminal } = require("@xterm/xterm");
 const { WebglAddon } = require("@xterm/addon-webgl");
-const { normalizeWebglFonts } = require("../lib/webgl-font-compatibility");
+const { loadWebglRenderer } = require("../lib/webgl-renderer");
 
 function write(terminal, text) {
   return new Promise((resolve) => terminal.write(text, resolve));
@@ -45,8 +45,44 @@ function referenceGlyphSize(font, char) {
   return { x: right - left + 1, y: bottom - top + 1 };
 }
 
-describe("WebGL font rendering", () => {
-  let terminal, addon, compatibility, container;
+// Probe independently so a broken addon on a capable machine still fails.
+function supportsWebgl2() {
+  const gl = document.createElement("canvas").getContext("webgl2", {
+    antialias: false,
+    depth: false,
+  });
+  gl?.getExtension("WEBGL_lose_context")?.loseContext();
+  return Boolean(gl);
+}
+
+function expectDomFonts(terminal) {
+  const rows = terminal.element.querySelector(".xterm-rows").children;
+  for (const [index, weight, style] of [
+    [0, "400", "normal"],
+    [1, "700", "normal"],
+    [2, "400", "italic"],
+  ]) {
+    const glyph = rows[index].firstElementChild;
+    expect(glyph.textContent).toBe("H");
+    const css = getComputedStyle(glyph);
+    expect(css.fontFamily).toBe(terminal.options.fontFamily);
+    expect(css.fontSize).toBe(`${terminal.options.fontSize}px`);
+    expect(css.fontWeight).toBe(weight);
+    expect(css.fontStyle).toBe(style);
+    expect(css.color).toBe(
+      terminal.options.theme.foreground === "#eeeeee" ? "rgb(238, 238, 238)" : "rgb(255, 255, 255)",
+    );
+    expect(glyph.getBoundingClientRect().width).toBeGreaterThan(0);
+  }
+}
+
+describe("Terminal font rendering", () => {
+  let terminal, webgl, container;
+  let webglAvailable;
+
+  beforeAll(() => {
+    webglAvailable = supportsWebgl2();
+  });
 
   beforeEach(() => {
     jasmine.useRealClock();
@@ -65,21 +101,21 @@ describe("WebGL font rendering", () => {
       theme: { foreground: "#ffffff", background: "#000000" },
     });
     terminal.open(container);
-    addon = new WebglAddon();
-    terminal.loadAddon(addon);
-    compatibility = normalizeWebglFonts(addon, document);
+    webgl = loadWebglRenderer(terminal, WebglAddon);
+    expect(Boolean(webgl)).toBe(webglAvailable);
   });
 
   afterEach(() => {
-    compatibility?.dispose();
     terminal?.dispose();
+    webgl?.dispose();
     container?.remove();
   });
 
-  async function expectRenderedFonts(target = terminal, targetAddon = addon) {
+  async function expectRenderedFonts(target = terminal, targetRenderer = webgl) {
     await write(target, "\x1b[H\x1b[0mH\r\n\x1b[1mH\r\n\x1b[0;3mH\x1b[0m");
     await render(target);
-    const renderer = targetAddon._renderer;
+    if (!webglAvailable) return expectDomFonts(target);
+    const renderer = targetRenderer.addon._renderer;
     const atlas = renderer._charAtlas;
     expect(atlas).toBeTruthy();
     expect(renderer._gl.isContextLost()).toBe(false);
@@ -101,11 +137,11 @@ describe("WebGL font rendering", () => {
     return atlas;
   }
 
-  it("rasterizes regular, bold and italic glyphs at the configured size and family", async () => {
+  it("renders regular, bold and italic glyphs at the configured size and family", async () => {
     await expectRenderedFonts();
   });
 
-  it("keeps fonts correct when size, family and theme replace the texture atlas", async () => {
+  it("keeps fonts correct when size, family and theme change", async () => {
     let previous = await expectRenderedFonts();
     for (const options of [
       { fontSize: 32 },
@@ -114,54 +150,58 @@ describe("WebGL font rendering", () => {
     ]) {
       terminal.options = options;
       const atlas = await expectRenderedFonts();
-      expect(atlas).not.toBe(previous);
+      if (webglAvailable) expect(atlas).not.toBe(previous);
       previous = atlas;
     }
   });
 
-  it("rasterizes at the new device pixel ratio after real window zoom", async () => {
+  it("renders at the new device pixel ratio after real window zoom", async () => {
     const original = await expectRenderedFonts();
+    const originalRatio = window.devicePixelRatio;
     let zoomed = false;
     try {
       await lumine.window.zoomIn();
       zoomed = true;
-      for (let attempts = 0; attempts < 100; attempts++) {
-        if (
-          addon._renderer._charAtlas._config.devicePixelRatio !== original._config.devicePixelRatio
-        ) {
-          break;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 20));
-      }
+      await window.waitForFrames(
+        () =>
+          window.devicePixelRatio !== originalRatio &&
+          (!webglAvailable ||
+            webgl.addon._renderer._charAtlas._config.devicePixelRatio === window.devicePixelRatio),
+        { description: "terminal renderer to follow the new window pixel ratio" },
+      );
       const atlas = await expectRenderedFonts();
-      expect(atlas).not.toBe(original);
-      expect(atlas._config.devicePixelRatio).toBe(window.devicePixelRatio);
-      expect(atlas._config.devicePixelRatio).not.toBe(original._config.devicePixelRatio);
+      expect(window.devicePixelRatio).not.toBe(originalRatio);
+      if (webglAvailable) {
+        expect(atlas).not.toBe(original);
+        expect(atlas._config.devicePixelRatio).toBe(window.devicePixelRatio);
+        expect(atlas._config.devicePixelRatio).not.toBe(original._config.devicePixelRatio);
+      }
     } finally {
       if (zoomed) await lumine.window.zoomOut();
     }
   });
 
-  it("keeps a shared atlas correct after another terminal is disposed", async () => {
+  it("keeps a second terminal rendering after its peer is disposed", async () => {
     const atlas = await expectRenderedFonts();
     const secondContainer = document.createElement("div");
     container.appendChild(secondContainer);
     const second = new Terminal({ ...terminal.options });
     second.open(secondContainer);
-    const secondAddon = new WebglAddon();
-    second.loadAddon(secondAddon);
-    const secondCompatibility = normalizeWebglFonts(secondAddon, document);
+    const secondWebgl = loadWebglRenderer(second, WebglAddon);
     try {
-      expect(await expectRenderedFonts(second, secondAddon)).toBe(atlas);
-      compatibility.dispose();
+      expect(Boolean(secondWebgl)).toBe(webglAvailable);
+      const shared = await expectRenderedFonts(second, secondWebgl);
+      if (webglAvailable) expect(shared).toBe(atlas);
       terminal.dispose();
-      compatibility = undefined;
+      webgl?.dispose();
+      webgl = undefined;
       terminal = undefined;
-      secondAddon.clearTextureAtlas();
-      expect(await expectRenderedFonts(second, secondAddon)).toBe(atlas);
+      secondWebgl?.addon.clearTextureAtlas();
+      const current = await expectRenderedFonts(second, secondWebgl);
+      if (webglAvailable) expect(current).toBe(atlas);
     } finally {
-      secondCompatibility.dispose();
       second.dispose();
+      secondWebgl?.dispose();
     }
   });
 });

@@ -464,6 +464,21 @@ describe("TerminalElement", () => {
       }
       expect(errors).toEqual([]);
     });
+
+    it("retires a pending ligature font refresh with its terminal", async () => {
+      lumine.config.set("terminal.xterm.ligatures", true);
+      const { LigaturesAddon } = await TerminalElement.loadXtermRuntime();
+      const activate = spyOn(LigaturesAddon.prototype, "activate").and.callThrough();
+      const view = await createElement();
+      const target = activate.calls.mostRecent().args[0];
+      const refresh = spyOn(view.terminal, "refresh").and.callThrough();
+      target.refresh(0, target.rows - 1);
+      expect(refresh).toHaveBeenCalledWith(0, view.terminal.rows - 1);
+      view.destroy();
+      refresh.calls.reset();
+      target.refresh(0, target.rows - 1);
+      expect(refresh).not.toHaveBeenCalled();
+    });
   });
 
   describe("pathIsDirectory()", () => {
@@ -1667,6 +1682,48 @@ describe("TerminalElement", () => {
           return call.args[0] instanceof WebglAddon;
         });
         expect(wasAdded).toBe(false);
+      });
+
+      it("renders output in the DOM and forwards input when no WebGL2 context is available", async () => {
+        const getContext = HTMLCanvasElement.prototype.getContext;
+        const contexts = spyOn(HTMLCanvasElement.prototype, "getContext").and.callFake(
+          function (type, options) {
+            return type === "webgl2" ? null : getContext.call(this, type, options);
+          },
+        );
+        const view = await createElement();
+        expect(contexts.calls.allArgs().some(([type]) => type === "webgl2")).toBeTrue();
+        const rows = view.querySelector(".xterm-rows");
+        expect(rows).toBeTruthy();
+        await writeOutput(view.terminal, "DOM ready");
+        await window.waitForFrames(() => rows.textContent.includes("DOM ready"));
+        const input = spyOn(view.pty, "write");
+        view.terminal.input("ping", true);
+        expect(input).toHaveBeenCalledWith("ping");
+      });
+
+      it("releases a partially initialized context and reports the setup error once", async () => {
+        const loseContext = jasmine.createSpy("loseContext");
+        const error = new Error("Cannot subscribe to context loss");
+        spyOn(WebglAddon.prototype, "activate").and.callFake(function () {
+          this._renderer = {
+            _gl: { getExtension: () => ({ loseContext }) },
+            _charAtlas: undefined,
+          };
+          this.onContextLoss = () => {
+            throw error;
+          };
+        });
+        const warn = spyOn(console, "warn");
+        const view = await createElement();
+        expect(warn).toHaveBeenCalledWith(
+          "Terminal could not initialize its WebGL renderer:",
+          error,
+        );
+        expect(view.querySelector(".xterm-rows")).toBeTruthy();
+        expect(loseContext).toHaveBeenCalledTimes(1);
+        view.destroy();
+        expect(loseContext).toHaveBeenCalledTimes(1);
       });
 
       it("releases the WebGL context after terminal disposal", async () => {
