@@ -10,7 +10,12 @@ const childProcess = require("node:child_process");
 const { EventEmitter } = require("node:events");
 const timers = require("node:timers");
 
-const { activatePackage, wait, registerRendererPtyModule } = require("./helpers");
+const {
+  activatePackage,
+  wait,
+  registerRendererPtyModule,
+  createMockWorkerProcess,
+} = require("./helpers");
 registerRendererPtyModule(TerminalElement, { Pty, PtyHost });
 
 const path = require("path");
@@ -18,61 +23,6 @@ const temp = require("@lumine-code/fs-temp");
 temp.track();
 
 let createdElements = [];
-
-function createMockStream(name) {
-  let stream = jasmine.createSpyObj(name, ["on", "write", "end"]);
-  // `PtyHost.send` refuses to write to a stream that has closed, which is how
-  // it declines to talk to a worker that has died.
-  stream.writable = true;
-  let events = new Map();
-  stream.on.and.callFake((event, handler) => {
-    let handlers = events.get(event) ?? [];
-    handlers.push(handler);
-    events.set(event, handlers);
-    return stream;
-  });
-  stream._trigger = (event, ...args) => {
-    for (let handler of events.get(event) ?? []) handler(...args);
-  };
-  stream.pipe = () => {
-    return stream;
-  };
-  return stream;
-}
-
-function createMockWorkerProcess() {
-  let workerProcess = jasmine.createSpyObj("workerProcess", [
-    // 'on',
-    "kill",
-  ]);
-  workerProcess.stdin = createMockStream("workerProcess.stdin");
-  workerProcess.stdout = createMockStream("workerProcess.stdout");
-  workerProcess.stderr = createMockStream("workerProcess.stderr");
-
-  workerProcess.pid = 9;
-  workerProcess._events = {};
-
-  workerProcess.on = function (name, handler) {
-    this._events[name] ??= [];
-    this._events[name].push(handler);
-  };
-
-  workerProcess._trigger = function (name, ...args) {
-    for (let handler of this._events[name] ?? []) {
-      handler(...args);
-    }
-  };
-
-  workerProcess._reset = function () {
-    this._events = {};
-  };
-  // Match the real worker's startup handshake after PtyHost has attached its
-  // stdout listener. Leaving this unresolved creates a real five-second boot
-  // timeout even when a spec stubs `whenBooted`, polluting the test console
-  // with unhandled rejections after otherwise successful specs.
-  queueMicrotask(() => workerProcess.stdout._trigger("data", { type: "ready", payload: null }));
-  return workerProcess;
-}
 
 describe("TerminalElement", () => {
   let savedPlatform = process.platform;
@@ -108,9 +58,7 @@ describe("TerminalElement", () => {
     // Each spec observes its own host; the shared one otherwise survives from
     // whichever spec booted it first.
     PtyHost.releaseShared();
-    spyOn(PtyHost.prototype, "spawn").and.callFake(() => {
-      return createMockWorkerProcess();
-    });
+    spyOn(PtyHost.prototype, "spawn").and.callFake(createMockWorkerProcess);
     spyOn(Pty.prototype, "ready").and.returnValue(Promise.resolve());
     spyOn(Pty.prototype, "kill").and.returnValue(undefined);
     spyOn(lumine.shell, "openExternal");
@@ -443,7 +391,7 @@ describe("TerminalElement", () => {
       spyOn(lumine.notifications, "addError");
       expect(element.isPtyProcessRunning()).toBeTruthy();
 
-      element.pty.process._trigger("exit", 1, null);
+      element.pty.process.emit("exit", 1, null);
       await wait(0);
 
       expect(lumine.notifications.addError).toHaveBeenCalled();
@@ -458,7 +406,7 @@ describe("TerminalElement", () => {
     it("does not restart the shell by itself", async () => {
       spyOn(element, "restartPtyProcess");
 
-      element.pty.process._trigger("exit", 1, null);
+      element.pty.process.emit("exit", 1, null);
       await wait(0);
 
       expect(element.restartPtyProcess).not.toHaveBeenCalled();
@@ -2147,10 +2095,11 @@ describe("Pty", () => {
       await pty.booted();
       expect(PtyHost.hasShared()).toBe(true);
 
-      pty.process._trigger("exit", 1, null);
+      pty.process.emit("exit", 1, null);
 
       expect(pty.host.destroyed).toBe(true);
       expect(PtyHost.hasShared()).toBe(false);
+      expect(pty.process.kill).not.toHaveBeenCalled();
 
       let next = new Pty();
       await next.booted();
@@ -2166,7 +2115,7 @@ describe("Pty", () => {
       first.onError((error) => errors.push(error));
       second.onError((error) => errors.push(error));
 
-      first.process._trigger("exit", 1, null);
+      first.process.emit("exit", 1, null);
 
       expect(errors.length).toBe(2);
       expect(errors[0].message).toContain("code 1");
@@ -2180,11 +2129,11 @@ describe("Pty", () => {
       let error;
       pty.onError((e) => (error = e));
 
-      pty.process.stderr._trigger("data", {
+      pty.process.stderr.emit("data", {
         type: "stderr",
         payload: '{"message":"read EIO"}',
       });
-      pty.process._trigger("exit", 1, null);
+      pty.process.emit("exit", 1, null);
 
       expect(error.message).toContain("read EIO");
     });
@@ -2197,7 +2146,7 @@ describe("Pty", () => {
       pty.onError((error) => errors.push(error));
 
       PtyHost.releaseShared();
-      pty.process._trigger("exit", 0, null);
+      pty.process.emit("exit", 0, null);
 
       expect(errors.length).toBe(0);
     });
@@ -2250,7 +2199,7 @@ describe("Pty", () => {
       pty.kill();
       expect(pty.destroyed).toBe(true);
       expect(killMessages(pty.process)).toEqual([]);
-      pty.process.stdout._trigger("data", { type: "data", id: pty.id, payload: "late" });
+      pty.process.stdout.emit("data", { type: "data", id: pty.id, payload: "late" });
       expect(data).not.toHaveBeenCalled();
       helper.emit("close", 1, null);
 
@@ -2322,6 +2271,29 @@ describe("Pty", () => {
       helper.emit("close", 0, null);
       expect(killMessages(pty.process)).toEqual([{ type: "kill", id: pty.id, payload: {} }]);
       expect(pty.process.kill).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps a shared worker through a failed sweep until its other session closes", async () => {
+      const first = await launchedPty();
+      const second = await launchedPty(4243);
+      const worker = first.process;
+      const helper = new EventEmitter();
+      const spawn = spyOn(childProcess, "spawn").and.callFake((_, args) => {
+        if (args[1] === "4242") throw new Error("ENOENT");
+        return helper;
+      });
+
+      PtyHost.releaseShared();
+      expect(spawn).toHaveBeenCalledTimes(2);
+      expect(killMessages(worker)).toEqual([{ type: "kill", id: first.id, payload: {} }]);
+      expect(worker.stdin.end).not.toHaveBeenCalled();
+      expect(worker.kill).not.toHaveBeenCalled();
+
+      helper.emit("close", 0, null);
+      expect(killMessages(worker).map((message) => message.id)).toEqual([first.id, second.id]);
+      expect(worker.stdin.end).toHaveBeenCalledTimes(1);
+      expect(worker.kill).toHaveBeenCalledTimes(1);
+      expect(spawn).toHaveBeenCalledTimes(2);
     });
 
     it("leaves the tree alone on every other platform", async () => {

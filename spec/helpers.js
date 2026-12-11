@@ -1,4 +1,5 @@
 const path = require("path");
+const { EventEmitter } = require("node:events");
 const rendererPtyModules = new WeakMap();
 
 // The native constructor survives a package module-cache teardown. Keep its
@@ -26,6 +27,34 @@ async function wait(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
+function createMockWorkerProcess() {
+  const worker = new EventEmitter();
+  worker.stdin = new EventEmitter();
+  worker.stdin.writable = true;
+  worker.stdin.write = jasmine.createSpy("write");
+  worker.stdin.end = jasmine.createSpy("end").and.callFake(() => {
+    worker.stdin.writable = false;
+  });
+  worker.stdout = new EventEmitter();
+  worker.stderr = new EventEmitter();
+  // Specs send decoded protocol messages directly.
+  worker.stdout.pipe = () => worker.stdout;
+  worker.stderr.pipe = () => worker.stderr;
+  worker.pid = 9;
+  worker.exitCode = null;
+  worker.signalCode = null;
+  worker.once("exit", (code, signal) => {
+    worker.exitCode = code;
+    worker.signalCode = signal;
+  });
+  worker.kill = jasmine.createSpy("kill").and.callFake((signal = "SIGTERM") => {
+    return worker.emit("exit", null, signal);
+  });
+  // Settle the host's boot deadline once it has attached its stdout listener.
+  queueMicrotask(() => worker.stdout.emit("data", { type: "ready", payload: null }));
+  return worker;
+}
+
 // Replace the PTY host's process spawning with a no-op so specs don't launch a
 // real `node-pty` worker (which needs a native build). `Pty.start` still runs
 // against a fake process, and the readiness promises resolve immediately. Any
@@ -35,53 +64,17 @@ function stubPty() {
   const Element = customElements.get("terminal-view");
   const { Pty, PtyHost } = rendererPtyModules.get(Element) || require("../lib/pty");
   PtyHost.releaseShared();
-  let makeStream = () => {
-    const listeners = new Map();
-    let stream = {
-      // `PtyHost.send` refuses to write to a stream that has closed, which is
-      // how it declines to talk to a worker that has died.
-      writable: true,
-      on: (name, callback) => {
-        const callbacks = listeners.get(name) || [];
-        callbacks.push(callback);
-        listeners.set(name, callbacks);
-        return stream;
-      },
-      once: () => stream,
-      pipe: () => stream,
-      write: () => {},
-      end: () => {},
-      removeAllListeners: () => stream,
-      trigger: (name, value) => {
-        for (const callback of listeners.get(name) || []) callback(value);
-      },
-    };
-    return stream;
-  };
-  let mockProcess = {
-    stdin: makeStream(),
-    stdout: makeStream(),
-    stderr: makeStream(),
-    on: () => {},
-    once: () => {},
-    kill: () => {},
-    removeAllListeners: () => {},
-    pid: 1,
-  };
-  spyOn(PtyHost.prototype, "spawn").and.returnValue(mockProcess);
+  spyOn(PtyHost.prototype, "spawn").and.callFake(createMockWorkerProcess);
   spyOn(PtyHost.prototype, "whenBooted").and.returnValue(Promise.resolve());
   spyOn(Pty.prototype, "ready").and.returnValue(Promise.resolve());
   spyOn(Pty.prototype, "kill").and.returnValue(undefined);
-  // Stubbing whenBooted does not settle the host's underlying timeout promise.
-  // Deliver the real startup signal after its stdout listener is attached.
-  queueMicrotask(() => mockProcess.stdout.trigger("data", { type: "ready", payload: null }));
-  return mockProcess;
 }
 
 module.exports = {
   activatePackage,
   addToPackagePaths,
   stubPty,
+  createMockWorkerProcess,
   registerRendererPtyModule,
   wait,
 };
