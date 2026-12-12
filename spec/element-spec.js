@@ -1804,6 +1804,27 @@ describe("TerminalElement", () => {
   });
 
   describe("restartPtyProcess()", () => {
+    it("retires the old route once before awaiting the replacement directory", async () => {
+      const previous = element.pty;
+      const directory = Promise.withResolvers();
+      spyOn(element, "getCwd").and.returnValue(directory.promise);
+      const exited = spyOn(element.model, "exit");
+      const data = spyOn(element.model, "handleNewData");
+      const notified = spyOn(element, "showNotification");
+      const restarting = element.restartPtyProcess();
+      // kill is stubbed here, so already queued callbacks still reach their listeners.
+      previous.emitter.emit("data", "stale");
+      previous.emitter.emit("exit", 0);
+      previous.emitter.emit("error", new Error("retired"));
+      directory.resolve(tmpdir);
+      await restarting;
+      expect(exited).not.toHaveBeenCalled();
+      expect(data).not.toHaveBeenCalled();
+      expect(notified).not.toHaveBeenCalled();
+      expect(previous.kill).toHaveBeenCalledTimes(1);
+      expect(element.pty).not.toBe(previous);
+    });
+
     it("creates a new pty instance", async () => {
       let oldPty = element.pty;
       await element.restartPtyProcess();
@@ -2086,6 +2107,55 @@ describe("Pty", () => {
   });
 
   describe("host sharing", () => {
+    it("settles a session closed before boot without cancelling a sibling", async () => {
+      const first = new Pty();
+      const second = new Pty();
+      const booted = first.booted();
+      first.kill();
+      await expectAsync(booted).toBeRejectedWithError(/closed before readiness/);
+      await second.booted();
+      expect(second.host.destroyed).toBeFalse();
+    });
+
+    it("settles every first-output waiter on close and ignores writes from the old session", async () => {
+      Pty.prototype.ready.and.callThrough();
+      const session = new Pty();
+      const launching = session.launch({ file: "mock" });
+      await session.booted();
+      const waiting = session.ready();
+      session.kill();
+      const writes = session.process.stdin.write.calls.count();
+      session.write("late");
+      session.resize(120, 40);
+      expect(session.process.stdin.write.calls.count()).toBe(writes);
+      await expectAsync(waiting).toBeRejectedWithError(/closed before readiness/);
+      await expectAsync(launching).toBeRejectedWithError(/closed before readiness/);
+    });
+
+    it("shares one launch and detaches the exited shell before later host messages", async () => {
+      const session = new Pty();
+      const first = session.launch({ file: "one" });
+      const second = session.launch({ file: "two" });
+      expect(first).toBe(second);
+      await first;
+      const messages = spawnMessages(session.process);
+      expect(messages.length).toBe(1);
+      expect(messages[0].payload.file).toBe("one");
+      const exited = jasmine.createSpy("exit");
+      const data = jasmine.createSpy("data");
+      session.onExit(exited);
+      session.onData(data);
+      const emit = (type, payload) =>
+        session.process.stdout.emit("data", { id: session.id, type, payload });
+      emit("exit", { exitCode: 0 });
+      emit("exit", { exitCode: 1 });
+      emit("data", "late");
+      expect(exited).toHaveBeenCalledOnceWith(0);
+      expect(data).not.toHaveBeenCalled();
+      expect(session.destroyed).toBeTrue();
+      expect(session.host.destroyed).toBeFalse();
+    });
+
     it("runs every session on one worker by default", async () => {
       let first = new Pty();
       let second = new Pty();
@@ -2147,6 +2217,20 @@ describe("Pty", () => {
   // itself as booted, and every terminal opened afterwards writes its `spawn`
   // into a closed stdin and waits out the readiness timeout instead.
   describe("a worker that dies", () => {
+    it("allocates a fresh host when an error handler immediately reopens a session", async () => {
+      const old = new Pty();
+      await old.booted();
+      let replacement;
+      old.onError(() => {
+        replacement = new Pty();
+      });
+      old.process.emit("exit", 1, null);
+      await replacement.booted();
+      expect(replacement.host).not.toBe(old.host);
+      expect(replacement.destroyed).toBeFalse();
+      expect(replacement.host.destroyed).toBeFalse();
+    });
+
     it("stops being handed to new sessions", async () => {
       let pty = new Pty();
       await pty.booted();
