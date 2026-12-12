@@ -46,6 +46,7 @@ describe("Terminal selection command origin", () => {
 
   it("checks selection command availability without extracting text or starting a terminal", () => {
     const selectedText = spyOn(origin, "getSelectedText").and.callThrough();
+    const rangeText = spyOn(origin.getBuffer(), "getTextInRange").and.callThrough();
     const lineText = spyOn(origin, "lineTextForBufferRow").and.callThrough();
     const open = spyOn(main, "openTerminal");
     main.getActiveTerminal.and.returnValue(null);
@@ -58,6 +59,7 @@ describe("Terminal selection command origin", () => {
     expect(open).not.toHaveBeenCalled();
     expect(lumine.commands.dispatch(origin.element, "terminal:insert-selected-text")).toBeNull();
     expect(selectedText).not.toHaveBeenCalled();
+    expect(rangeText).not.toHaveBeenCalled();
   });
 
   it("does not borrow the main editor from an explicitly empty command context", () => {
@@ -71,10 +73,14 @@ describe("Terminal selection command origin", () => {
       if (selected) origin.selectAll();
       else origin.setCursorBufferPosition([0, 0]);
       const selectedRead = spyOn(origin, "getSelectedText").and.throwError("unbounded selection");
+      const rangeRead = spyOn(origin.getBuffer(), "getTextInRange").and.throwError(
+        "unbounded range",
+      );
       const lineRead = spyOn(origin, "lineTextForBufferRow").and.throwError("unbounded line");
       const cursor = origin.getCursorBufferPosition();
       expect(await main.runSelection({ target: origin.element })).toBeFalse();
       expect(selectedRead).not.toHaveBeenCalled();
+      expect(rangeRead).not.toHaveBeenCalled();
       expect(lineRead).not.toHaveBeenCalled();
       expect(main.performOnActiveTerminal).not.toHaveBeenCalled();
       expect(terminal.run).not.toHaveBeenCalled();
@@ -85,9 +91,48 @@ describe("Terminal selection command origin", () => {
           .some((notification) => notification.getMessage().includes("input budget")),
       ).toBeTrue();
       selectedRead.and.callThrough();
+      rangeRead.and.callThrough();
       lineRead.and.callThrough();
     });
   }
+
+  it("reads just the latest selection without observing or moving any cursor", async () => {
+    lumine.config.set("terminal.maximumEditorInputLength", 1024);
+    const previous = "x".repeat(4096);
+    const command = "  left 😀  \r\n\r\n  right  ";
+    origin.setText(previous + " " + command + "\r\n\r\n");
+    origin.setSelectedBufferRanges([
+      [
+        [0, 0],
+        [0, previous.length],
+      ],
+      [
+        [0, previous.length + 1],
+        [4, 0],
+      ],
+    ]);
+    const ranges = origin.getSelectedBufferRanges();
+    const read = spyOn(origin.getBuffer(), "getTextInRange").and.callThrough();
+    const observe = spyOn(origin, "onDidChangeSelectionBufferRange").and.callThrough();
+    const line = spyOn(origin.getBuffer(), "lineForRow").and.callThrough();
+
+    expect(await main.insertSelection({ target: origin.element })).toBeTrue();
+    expect(terminal.paste).toHaveBeenCalledOnceWith(command);
+    expect(read).toHaveBeenCalledOnceWith(ranges[1]);
+    expect(line).not.toHaveBeenCalled();
+    expect(observe).not.toHaveBeenCalled();
+    expect(origin.getSelectedBufferRanges()).toEqual(ranges);
+  });
+
+  it("checks UTF-16 and CRLF against the limit before trimming terminal line breaks", async () => {
+    lumine.config.set("terminal.maximumEditorInputLength", 1024);
+    origin.setText("😀".repeat(511) + "a\r\n");
+    origin.selectAll();
+    const read = spyOn(origin.getBuffer(), "getTextInRange").and.callThrough();
+    expect(await main.runSelection({ target: origin.element })).toBeFalse();
+    expect(read).not.toHaveBeenCalled();
+    expect(terminal.run).not.toHaveBeenCalled();
+  });
 
   it("advances the captured source only after a terminal accepts its line", async () => {
     origin.setSelectedBufferRange([
