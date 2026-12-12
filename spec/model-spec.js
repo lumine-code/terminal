@@ -145,6 +145,43 @@ describe("TerminalModel", () => {
   });
 
   describe("setCwd()", () => {
+    it("publishes each changed URI before metadata and stops after disposal", () => {
+      model.setCwd(undefined);
+      const events = [];
+      const subscription = model.onDidChangeURI(({ oldURI, newURI }) => {
+        expect(model.getURI()).toBe(newURI);
+        events.push([oldURI, newURI]);
+      });
+      const metadata = model.onDidChangeMetadata(() => events.push("metadata"));
+      model.setCwd(tmpdir);
+      const directoryURI = model.getURI();
+      model.setCwd(tmpdir);
+      model.setCwd("relative");
+      model.setCwd(undefined);
+      subscription.dispose();
+      metadata.dispose();
+      model.setCwd(tmpdir);
+      expect(events).toEqual([[uri, directoryURI], "metadata", [directoryURI, uri], "metadata"]);
+    });
+
+    it("retires the requested URI when initialization finds no working directory", async () => {
+      spyOn(TerminalModel.prototype, "getInitialCwd").and.resolveTo(undefined);
+      const requested = uri + "?profile=default&cwd=missing";
+      const pending = new TerminalModel({ uri: requested, terminals });
+      const changed = jasmine.createSpy("URI changed");
+      pending.onDidChangeURI(changed);
+      try {
+        await pending.ready();
+        expect(pending.cwd).toBeUndefined();
+        expect(changed).toHaveBeenCalledOnceWith({
+          oldURI: requested,
+          newURI: uri + "?profile=default",
+        });
+      } finally {
+        pending.destroy();
+      }
+    });
+
     it("updates the live cwd and the serialized URI", () => {
       expect(model.setCwd(tmpdir)).toBe(true);
       expect(model.cwd).toBe(tmpdir);
