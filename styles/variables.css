@@ -7,6 +7,10 @@
   --terminal-selection-text-color: var(--syntax-text-color);
   --terminal-cursor-color: var(--syntax-cursor-color);
   --terminal-scrollbar-color: var(--scrollbar-color-editor);
+  --terminal-scrollbar-color-hover: var(
+    --scrollbar-color-editor-hover,
+    color-mix(in srgb, var(--terminal-scrollbar-color) 75%, var(--syntax-text-color))
+  );
   --terminal-result-marker-color: var(--syntax-result-marker-color);
   --terminal-result-marker-color-selected: var(--syntax-result-marker-color-selected);
 

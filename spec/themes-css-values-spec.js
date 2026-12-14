@@ -50,6 +50,20 @@ describe("Terminal CSS theme values", () => {
     expect(document.documentElement.children.length).toBe(children);
   });
 
+  it("passes the terminal hover override to xterm for both hover and drag", () => {
+    sheet = lumine.styles.addStyleSheet(
+      `:root {
+        --terminal-scrollbar-color: #123456;
+        --terminal-scrollbar-color-hover: #abcdef;
+      }`,
+      { priority: 2000 },
+    );
+    const theme = themes.getTheme();
+    expect(theme.scrollbarSliderBackground).toBe("rgb(18, 52, 86)");
+    expect(theme.scrollbarSliderHoverBackground).toBe("rgb(171, 205, 239)");
+    expect(theme.scrollbarSliderActiveBackground).toBe(theme.scrollbarSliderHoverBackground);
+  });
+
   it("uses actual UI roles for Standard instead of undefined standard-prefixed names", () => {
     config.get.and.callFake((key) => (key === "appearance.theme" ? "Standard" : {}));
     sheet = lumine.styles.addStyleSheet(

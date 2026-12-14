@@ -112,6 +112,14 @@ terminal-view {
   border-radius: 5px;
 }
 
+terminal-view .xterm-scrollable-element > .scrollbar > .slider:is(:hover, .active),
+terminal-view
+  .xterm-scrollable-element
+  > .xterm-scrollbar
+  > .xterm-slider:is(:hover, .xterm-active) {
+  background-color: var(--terminal-scrollbar-color-hover) !important;
+}
+
 .xterm-scrollable-element > .scrollbar > .slider.active,
 .xterm-scrollable-element > .xterm-scrollbar > .xterm-slider.xterm-active {
   border-width: 0;
@@ -143,6 +151,7 @@ terminal-view.terminal--resize-settling
 
 .xterm-scrollable-element > .scrollbar,
 .xterm-scrollable-element > .xterm-scrollbar {
+  cursor: default;
   opacity: 1 !important;
   pointer-events: auto !important;
   visibility: hidden !important;

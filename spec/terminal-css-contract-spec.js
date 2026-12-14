@@ -52,14 +52,37 @@ describe("Terminal default CSS palette", () => {
     expect(color("terminal-text-color")).toBe("rgb(100, 120, 140)");
     expect(color("terminal-selection-text-color")).toBe("rgb(150, 170, 190)");
   });
+
+  it("uses the editor hover color or mixes the terminal thumb with syntax text", () => {
+    palette = lumine.styles.addStyleSheet(
+      `:root {
+        --scrollbar-color-editor-hover: initial;
+        --terminal-scrollbar-color: rgb(40, 80, 120);
+        --syntax-text-color: rgb(200, 200, 200);
+      }`,
+      { priority: 2000 },
+    );
+    probe.style.color = "color-mix(in srgb, rgb(40, 80, 120) 75%, rgb(200, 200, 200))";
+    const mixed = getComputedStyle(probe).color;
+    expect(color("terminal-scrollbar-color-hover")).toBe(mixed);
+    palette.dispose();
+    palette = lumine.styles.addStyleSheet(":root { --scrollbar-color-editor-hover: #123456; }", {
+      priority: 2000,
+    });
+    expect(color("terminal-scrollbar-color-hover")).toBe("rgb(18, 52, 86)");
+  });
 });
 
 describe("Terminal scrollbar presentation boundary", () => {
   let styles, fixture;
 
   beforeEach(() => {
+    // The fixture is offscreen. Let a class stand in for the pointer without
+    // changing selector specificity or depending on window focus.
     styles = lumine.styles.addStyleSheet(
-      fs.readFileSync(path.join(__dirname, "../styles/terminal.css"), "utf8"),
+      fs
+        .readFileSync(path.join(__dirname, "../styles/terminal.css"), "utf8")
+        .replaceAll(":hover", ".spec-hover"),
       { priority: 2000 },
     );
     fixture = document.createElement("div");
@@ -155,6 +178,32 @@ describe("Terminal scrollbar presentation boundary", () => {
     thumb.classList.remove("active");
     expect(getComputedStyle(track).opacity).toBe("0");
   });
+
+  for (const prefix of ["", "xterm-"]) {
+    it(`highlights the ${prefix}slider on hover and drag without expanding it until pressed`, () => {
+      const track = mount({ pane: false });
+      track.className = `${prefix}scrollbar ${prefix}vertical`;
+      track.parentElement.style.cursor = "text";
+      track.style.setProperty("--terminal-scrollbar-color", "#123456");
+      track.style.setProperty("--terminal-scrollbar-color-hover", "#abcdef");
+      const thumb = document.createElement("div");
+      thumb.className = `${prefix}slider`;
+      thumb.style.background = "red";
+      track.appendChild(thumb);
+      const style = getComputedStyle(thumb);
+      expect(style.cursor).toBe("default");
+      expect(style.backgroundColor).toBe("rgb(18, 52, 86)");
+      thumb.classList.add("spec-hover");
+      expect(style.backgroundColor).toBe("rgb(171, 205, 239)");
+      expect(style.borderTopWidth).toBe("3px");
+      thumb.classList.replace("spec-hover", `${prefix}active`);
+      expect(style.backgroundColor).toBe("rgb(171, 205, 239)");
+      expect(style.borderTopWidth).toBe("0px");
+      thumb.classList.remove(`${prefix}active`);
+      expect(style.backgroundColor).toBe("rgb(18, 52, 86)");
+      expect(style.borderTopWidth).toBe("3px");
+    });
+  }
 
   for (const nested of [false, true]) {
     it(`hides a fitting ${nested ? "embedded" : "primary"} terminal even during activity`, () => {
