@@ -12,7 +12,7 @@ describe("Terminal native xterm runtime loader", () => {
   };
 
   function moduleFor(specifier) {
-    return specifier.endsWith(".mjs") ? constructors : { default: constructors };
+    return specifier === "@xterm/addon-fit" ? constructors : { default: constructors };
   }
 
   it("shares pending imports and resolved constructors across terminal callers", async () => {

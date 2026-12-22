@@ -10,7 +10,7 @@ const prettier = require("eslint-config-prettier");
 const runtimeModules = ["lumine", "electron", "@lumine-code/node-pty"];
 
 module.exports = [
-  { ignores: ["demo/**"] },
+  { ignores: ["demo/**", "lib/vendor/xterm-ligatures-addon.cjs"] },
   js.configs.recommended,
   n.configs["flat/recommended-script"],
   {
