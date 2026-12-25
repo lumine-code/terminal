@@ -66,8 +66,8 @@
     }
   },
   "dependencies": {
-    "@lumine-code/etch": "github:lumine-code/etch#f91745085c9c18df40f9c4786693fcef2c469916",
-    "@lumine-code/node-pty": "github:lumine-code/node-pty#21a5f7b6a6e7c9d2cc3be337a70fccf7063ec643",
+    "@lumine-code/etch": "github:lumine-code/etch#f1e94156bceb159358b529b9c879aa8f0c3bed78",
+    "@lumine-code/node-pty": "github:lumine-code/node-pty#d7944057ed7580d29ed95d9824e8d423051f2ffd",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/addon-image": "^0.9.0",
     "@xterm/addon-search": "^0.16.0",
@@ -78,7 +78,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@lumine-code/fs-temp": "github:lumine-code/fs-temp#38fffb79d25084b2981c3d7307829a6e0c10baed",
+    "@lumine-code/fs-temp": "github:lumine-code/fs-temp#68bce646f7af42544b08f28316e36e1cebf4908c",
     "@playwright/test": "^1.66.0",
     "@xterm/addon-ligatures": "0.10.0",
     "esbuild": "0.28.2",
@@ -89,7 +89,7 @@
     "prettier": "^3.10.2"
   },
   "allowScripts": {
-    "github:lumine-code/node-pty#21a5f7b6a6e7c9d2cc3be337a70fccf7063ec643": true
+    "github:lumine-code/node-pty#d7944057ed7580d29ed95d9824e8d423051f2ffd": true
   },
   "overrides": {
     "font-ligatures@1.4.1": {
