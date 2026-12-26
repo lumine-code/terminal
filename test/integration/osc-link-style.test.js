@@ -47,8 +47,8 @@ describe("OSC 8 link styles", () => {
   it("keeps OSC 8 metadata without underlining its ordinary text", async () => {
     await write(terminal, `${START}link${END}plain`);
 
-    assert.ok(cell(0).isUnderline() === 0);
-    assert.ok(cell(0).extended.underlineStyle === 0);
+    assert.equal(cell(0).isUnderline(), 0);
+    assert.equal(cell(0).extended.underlineStyle, 0);
     assert.ok(cell(0).extended.urlId > 0);
     const links = terminal._core._linkProviderService.linkProviders;
     let supplied;
@@ -60,8 +60,8 @@ describe("OSC 8 link styles", () => {
       id: "shared",
       uri: URI,
     });
-    assert.ok(cell(4).extended.urlId === 0);
-    assert.ok(cell(4).isUnderline() === 0);
+    assert.equal(cell(4).extended.urlId, 0);
+    assert.equal(cell(4).isUnderline(), 0);
   });
 
   it("preserves genuine ANSI underline styles inside and outside links", async () => {
@@ -99,15 +99,15 @@ describe("OSC 8 link styles", () => {
     }
     assert.equal(cell(1).getUnderlineColor(), cell(2).getUnderlineColor());
     assert.equal(cell(1).getUnderlineColorMode(), cell(2).getUnderlineColorMode());
-    assert.ok(cell(2).extended.urlId === 0);
+    assert.equal(cell(2).extended.urlId, 0);
   });
 
   it("resets ANSI underline on SGR 0 while retaining the open hyperlink", async () => {
     await write(terminal, `${START}\x1b[4:3mC\x1b[0mN${END}`);
 
     assert.equal(cell(0).getUnderlineStyle(), 3);
-    assert.ok(cell(1).isUnderline() === 0);
-    assert.ok(cell(1).extended.underlineStyle === 0);
+    assert.equal(cell(1).isUnderline(), 0);
+    assert.equal(cell(1).extended.underlineStyle, 0);
     assert.equal(cell(1).extended.urlId, cell(0).extended.urlId);
   });
 
@@ -121,7 +121,7 @@ describe("OSC 8 link styles", () => {
       rendered.fg = cell(0).fg;
       rendered.bg = cell(0).bg;
       rendered.extended.ext = cell(0).extended.ext;
-      assert.ok(rendered.isUnderline() === 0);
+      assert.equal(rendered.isUnderline(), 0);
       rendered.fg = cell(1).fg;
       rendered.bg = cell(1).bg;
       rendered.extended.ext = cell(1).extended.ext;
@@ -141,7 +141,7 @@ describe("OSC 8 link styles", () => {
       await write(terminal, `${START}new${END}`);
 
       assert.equal(cell(0).getChars(), "n");
-      assert.ok(cell(0).isUnderline() === 0);
+      assert.equal(cell(0).isUnderline(), 0);
       assert.ok(cell(0).extended.urlId > 0);
     });
   }
@@ -152,12 +152,12 @@ describe("OSC 8 link styles", () => {
       `\x1b]8;malformed\x07P${START}A\x1b]8;;https://example.com/other\x07B${END}P`,
     );
 
-    assert.ok(cell(0).extended.urlId === 0);
+    assert.equal(cell(0).extended.urlId, 0);
     assert.ok(cell(1).extended.urlId > 0);
     assert.ok(cell(2).extended.urlId > 0);
     assert.notEqual(cell(2).extended.urlId, cell(1).extended.urlId);
-    assert.ok(cell(3).extended.urlId === 0);
-    for (const column of [0, 1, 2, 3]) assert.ok(cell(column).isUnderline() === 0);
+    assert.equal(cell(3).extended.urlId, 0);
+    for (const column of [0, 1, 2, 3]) assert.equal(cell(column).isUnderline(), 0);
   });
 
   it("leaves the intrinsic OSC 8 style of another terminal unchanged", async () => {
@@ -166,7 +166,7 @@ describe("OSC 8 link styles", () => {
       await write(terminal, `${START}A${END}`);
       await write(other, `${START}B${END}`);
 
-      assert.ok(cell(0).isUnderline() === 0);
+      assert.equal(cell(0).isUnderline(), 0);
       const otherCell = other.buffer.active.getLine(0).getCell(0);
       assert.ok(otherCell.isUnderline());
       assert.equal(otherCell.extended.underlineStyle, 5);
@@ -182,7 +182,7 @@ describe("OSC 8 link styles", () => {
     adapter.dispose();
     await write(terminal, `B${END}${START}C${END}`);
 
-    assert.ok(cell(0).isUnderline() === 0);
+    assert.equal(cell(0).isUnderline(), 0);
     assert.equal(cell(1).extended.urlId, id);
     assert.ok(cell(1).isUnderline());
     assert.equal(cell(2).extended.underlineStyle, 5);

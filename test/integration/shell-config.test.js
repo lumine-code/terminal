@@ -20,23 +20,19 @@ describe("Terminal shell configuration", () => {
 
   function expectNoAutomaticWrites() {
     assert.deepEqual(
-      configWrites.mock.calls.map((call) => call.arguments).filter(([key]) => key === shellKey),
+      globalThis.callArgs(configWrites).filter(([key]) => key === shellKey),
       [],
     );
     assert.deepEqual(
-      storageReads.mock.calls.map((call) => call.arguments).filter(([key]) => key === legacyMarker),
+      globalThis.callArgs(storageReads).filter(([key]) => key === legacyMarker),
       [],
     );
     assert.deepEqual(
-      storageWrites.mock.calls
-        .map((call) => call.arguments)
-        .filter(([key]) => key === legacyMarker),
+      globalThis.callArgs(storageWrites).filter(([key]) => key === legacyMarker),
       [],
     );
     assert.deepEqual(
-      storageRemovals.mock.calls
-        .map((call) => call.arguments)
-        .filter(([key]) => key === legacyMarker),
+      globalThis.callArgs(storageRemovals).filter(([key]) => key === legacyMarker),
       [],
     );
   }

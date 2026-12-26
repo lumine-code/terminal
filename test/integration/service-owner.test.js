@@ -1,6 +1,5 @@
 const { describe, beforeEach, afterEach, it } = require("node:test");
 const assert = require("node:assert/strict");
-const { isDeepStrictEqual } = require("node:util");
 const path = require("node:path");
 
 describe("Terminal service payload ownership", () => {
@@ -72,10 +71,6 @@ describe("Terminal service payload ownership", () => {
     const run = t.mock.method(main, "runCommands", async () => {});
     const facade = main.provideTerminal();
     await facade.run("owned-command-never-spawned");
-    assert.ok(
-      run.mock.calls.some((call) =>
-        isDeepStrictEqual(call.arguments, ["owned-command-never-spawned"]),
-      ),
-    );
+    globalThis.assertCalledWith(run, "owned-command-never-spawned");
   });
 });

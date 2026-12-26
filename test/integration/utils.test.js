@@ -13,7 +13,7 @@ describe("utils", () => {
       coalesced();
       coalesced();
       coalesced();
-      assert.ok(calls === 0);
+      assert.equal(calls, 0);
 
       await null;
       assert.equal(calls, 1);

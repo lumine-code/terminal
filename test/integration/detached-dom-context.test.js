@@ -55,10 +55,7 @@ describe("terminal commands across DOM realms", () => {
 
       await terminal.activateLocalPathLink({ altKey: true, button: 0 }, path);
 
-      assert.deepEqual(
-        open.mock.calls.map((call) => call.arguments),
-        [[{ path, pane }]],
-      );
+      assert.deepEqual(globalThis.callArgs(open), [[{ path, pane }]]);
     } finally {
       terminal.remove();
       provider.dispose();

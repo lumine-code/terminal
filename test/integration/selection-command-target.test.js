@@ -39,17 +39,11 @@ describe("Terminal selection command origin", () => {
   ]) {
     it(`takes ${command} from its actual non-active editor origin`, () => {
       lumine.commands.dispatch(origin.element, `terminal:${command}`);
-      assert.deepEqual(
-        terminal[method].mock.calls.map((call) => call.arguments),
-        [["owned origin"]],
-      );
+      assert.deepEqual(globalThis.callArgs(terminal[method]), [["owned origin"]]);
     });
     it(`keeps ${command} workspace-menu fallback on the active editor`, () => {
       lumine.commands.dispatch(lumine.views.getView(lumine.workspace), `terminal:${command}`);
-      assert.deepEqual(
-        terminal[method].mock.calls.map((call) => call.arguments),
-        [["owned focused"]],
-      );
+      assert.deepEqual(globalThis.callArgs(terminal[method]), [["owned focused"]]);
     });
   }
 
@@ -132,14 +126,8 @@ describe("Terminal selection command origin", () => {
     const line = t.mock.method(origin.getBuffer(), "lineForRow");
 
     assert.equal(await main.insertSelection({ target: origin.element }), true);
-    assert.deepEqual(
-      terminal.paste.mock.calls.map((call) => call.arguments),
-      [[command]],
-    );
-    assert.deepEqual(
-      read.mock.calls.map((call) => call.arguments),
-      [[ranges[1]]],
-    );
+    assert.deepEqual(globalThis.callArgs(terminal.paste), [[command]]);
+    assert.deepEqual(globalThis.callArgs(read), [[ranges[1]]]);
     assert.equal(line.mock.callCount(), 0);
     assert.equal(observe.mock.callCount(), 0);
     assert.deepEqual(origin.getSelectedBufferRanges(), ranges);
@@ -162,7 +150,7 @@ describe("Terminal selection command origin", () => {
     ]);
     terminal.run.mock.mockImplementation(() => false);
     await main.runSelection({ target: origin.element });
-    assert.ok(origin.getCursorBufferPosition().row === 0);
+    assert.equal(origin.getCursorBufferPosition().row, 0);
     terminal.run.mock.mockImplementation(() => true);
     await main.runSelection({ target: origin.element });
     assert.equal(origin.getCursorBufferPosition().row, 1);
@@ -183,10 +171,7 @@ describe("Terminal selection command origin", () => {
     origin.setCursorBufferPosition([1, 2]);
     finish();
     await pending;
-    assert.deepEqual(
-      terminal.run.mock.calls.map((call) => call.arguments),
-      [["first"]],
-    );
+    assert.deepEqual(globalThis.callArgs(terminal.run), [["first"]]);
     assert.deepEqual(origin.getCursorBufferPosition().toArray(), [1, 2]);
   });
 

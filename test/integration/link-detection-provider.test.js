@@ -1,6 +1,5 @@
 const { describe, beforeEach, afterEach, it } = require("node:test");
 const assert = require("node:assert/strict");
-const { isDeepStrictEqual } = require("node:util");
 const os = require("os");
 const path = require("path");
 const fs = require("node:fs");
@@ -60,12 +59,7 @@ describe("LocalPathLinkProvider", () => {
     let links = await provideLinks(provider, 1);
     assert.equal(links.length, 1);
     links[0].activate({}, links[0].text);
-    assert.ok(
-      ((calls, expected) => calls.some((call) => isDeepStrictEqual(call.arguments, expected)))(
-        activate.mock.calls,
-        [{}, dirPath, undefined, undefined],
-      ),
-    );
+    globalThis.assertCalledWith(activate, {}, dirPath, undefined, undefined);
   });
 
   it("keeps a symlinked path as the activation target", async (testContext) => {
@@ -76,12 +70,7 @@ describe("LocalPathLinkProvider", () => {
     await write(terminal, linkPath);
     let links = await provideLinks(provider, 1);
     links[0].activate({}, links[0].text);
-    assert.ok(
-      ((calls, expected) => calls.some((call) => isDeepStrictEqual(call.arguments, expected)))(
-        activate.mock.calls,
-        [{}, linkPath, undefined, undefined],
-      ),
-    );
+    globalThis.assertCalledWith(activate, {}, linkPath, undefined, undefined);
   });
 
   it("does not resolve a path that does not exist", async () => {
@@ -157,11 +146,7 @@ describe("LocalPathLinkProvider", () => {
     let links = await provideLinks(provider, 1);
     let event = {};
     links[0].activate(event, links[0].text);
-    assert.ok(
-      activate.mock.calls.some((call) =>
-        isDeepStrictEqual(call.arguments, [event, filePath, 12, 34]),
-      ),
-    );
+    globalThis.assertCalledWith(activate, event, filePath, 12, 34);
   });
 
   it("preserves a leading path's complete location before trailing prose", async (testContext) => {
@@ -174,10 +159,7 @@ describe("LocalPathLinkProvider", () => {
     links[0].activate(event, links[0].text);
 
     assert.equal(links[0].text, `${filePath}:12:34`);
-    assert.deepEqual(
-      activate.mock.calls.map((call) => call.arguments),
-      [[event, filePath, 12, 34]],
-    );
+    assert.deepEqual(globalThis.callArgs(activate), [[event, filePath, 12, 34]]);
   });
 
   it("activates a resolved file link with its absolute path", async (testContext) => {
@@ -187,11 +169,7 @@ describe("LocalPathLinkProvider", () => {
     let links = await provideLinks(provider, 1);
     let event = {};
     links[0].activate(event, links[0].text);
-    assert.ok(
-      activate.mock.calls.some((call) =>
-        isDeepStrictEqual(call.arguments, [event, filePath, undefined, undefined]),
-      ),
-    );
+    globalThis.assertCalledWith(activate, event, filePath, undefined, undefined);
   });
 
   it("falls back to the space-tolerant matchers for a spaced path with no other candidates", async () => {

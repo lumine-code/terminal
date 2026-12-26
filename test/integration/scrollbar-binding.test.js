@@ -55,10 +55,7 @@ describe("Terminal renderer scrollbar ownership", () => {
     binding = bindTerminalScrollbar(terminal, host, changes);
     await write("scrollback\r\n".repeat(30));
     await waitForNeeded(true);
-    assert.deepEqual(
-      changes.mock.calls.map((call) => call.arguments),
-      [[true]],
-    );
+    assert.deepEqual(globalThis.callArgs(changes), [[true]]);
     binding.dispose();
     assert.equal(host.classList.contains("terminal--scrollbar-scrollable"), false);
     terminal.clear();

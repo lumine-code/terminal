@@ -35,7 +35,7 @@ describe("terminal startup restoration", () => {
     assert.equal(model.getElement(), element);
     t.mock.method(element, "destroy");
     await pack.deactivate();
-    assert.ok(model.terminals.size === 0);
+    assert.equal(model.terminals.size, 0);
     assert.ok(element.destroy.mock.callCount() > 0);
   });
 });

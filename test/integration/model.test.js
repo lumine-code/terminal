@@ -1,6 +1,5 @@
 const { describe, beforeEach, afterEach, it } = require("node:test");
 const assert = require("node:assert/strict");
-const { isDeepStrictEqual } = require("node:util");
 const { TerminalModel } = require("../../lib/model");
 
 const fs = require("node:fs/promises");
@@ -190,17 +189,14 @@ describe("TerminalModel", () => {
       try {
         await pending.ready();
         assert.equal(pending.cwd, undefined);
-        assert.deepEqual(
-          changed.mock.calls.map((call) => call.arguments),
+        assert.deepEqual(globalThis.callArgs(changed), [
           [
-            [
-              {
-                oldURI: requested,
-                newURI: uri + "?profile=default",
-              },
-            ],
+            {
+              oldURI: requested,
+              newURI: uri + "?profile=default",
+            },
           ],
-        );
+        ]);
       } finally {
         pending.destroy();
       }
@@ -268,7 +264,7 @@ describe("TerminalModel", () => {
       let disposable = model.onDidChangeTitle(spy);
       let expected = "new title";
       model.emitter.emit("did-change-title", expected);
-      assert.ok(spy.mock.calls.some((call) => isDeepStrictEqual(call.arguments, [expected])));
+      globalThis.assertCalledWith(spy, expected);
       disposable.dispose();
     });
   });
@@ -360,10 +356,11 @@ describe("TerminalModel", () => {
       const mockResult6 = model;
       pane.getActiveItem.mock.mockImplementation(() => mockResult6);
       model.handleNewData();
-      assert.ok(
+      assert.equal(
         model.emitter.emit.mock.calls.filter(
           (call) => call.arguments[0] === "did-change-file-state",
-        ).length === 0,
+        ).length,
+        0,
       );
     });
   });
@@ -409,10 +406,11 @@ describe("TerminalModel", () => {
       model.element = element;
       t.mock.method(model.emitter, "emit", () => {});
       model.focusTerminal();
-      assert.ok(
+      assert.equal(
         model.emitter.emit.mock.calls.filter(
           (call) => call.arguments[0] === "did-change-file-state",
-        ).length === 0,
+        ).length,
+        0,
       );
     });
 
@@ -420,21 +418,13 @@ describe("TerminalModel", () => {
       model.element = element;
       model.pane = pane;
       model.focusTerminal();
-      assert.ok(
-        model.pane.activateItem.mock.calls.some((call) =>
-          isDeepStrictEqual(call.arguments, [model]),
-        ),
-      );
+      globalThis.assertCalledWith(model.pane.activateItem, model);
     });
 
     it('passes along the "double" parameter', () => {
       model.element = element;
       model.focusTerminal(true);
-      assert.ok(
-        model.element.focusTerminal.mock.calls.some((call) =>
-          isDeepStrictEqual(call.arguments, [true]),
-        ),
-      );
+      globalThis.assertCalledWith(model.element.focusTerminal, true);
     });
   });
 
@@ -501,12 +491,12 @@ describe("TerminalModel", () => {
       activePane.addItem(model2);
       model2.moveToPane(activePane);
 
-      assert.ok(model1.activeIndex === 0);
+      assert.equal(model1.activeIndex, 0);
       assert.equal(model2.activeIndex, 1);
 
       model2.setActive();
       assert.equal(model1.activeIndex, 1);
-      assert.ok(model2.activeIndex === 0);
+      assert.equal(model2.activeIndex, 0);
     });
   });
 
@@ -547,21 +537,21 @@ describe("TerminalModel", () => {
       }
     });
 
-    it("(mock)", async () => {
+    it("(mock)", () => {
       const expected = { getContainer: () => ({ getLocation: () => {} }) };
       model.moveToPane(expected);
       assert.equal(model.pane, expected);
       assert.equal(model.dock, undefined);
     });
 
-    it("(center)", async () => {
+    it("(center)", () => {
       const activePane = lumine.workspace.getCenter().getActivePane();
       model.moveToPane(activePane);
       assert.equal(model.pane, activePane);
       assert.equal(model.dock, undefined);
     });
 
-    it("(left)", async () => {
+    it("(left)", () => {
       const dock = lumine.workspace.getLeftDock();
       const activePane = dock.getActivePane();
       model.moveToPane(activePane);
@@ -569,7 +559,7 @@ describe("TerminalModel", () => {
       assert.equal(model.dock, dock);
     });
 
-    it("(right)", async () => {
+    it("(right)", () => {
       const dock = lumine.workspace.getRightDock();
       const activePane = dock.getActivePane();
       model.moveToPane(activePane);
@@ -577,7 +567,7 @@ describe("TerminalModel", () => {
       assert.equal(model.dock, dock);
     });
 
-    it("(bottom)", async () => {
+    it("(bottom)", () => {
       const dock = lumine.workspace.getBottomDock();
       const activePane = dock.getActivePane();
       model.moveToPane(activePane);
@@ -672,7 +662,7 @@ describe("TerminalModel", () => {
       const terminals = createTerminals(2);
       TerminalModel.recalculateActive(new Set(terminals), terminals[1]);
       assert.equal(terminals[0].activeIndex, 1);
-      assert.ok(terminals[1].activeIndex === 0);
+      assert.equal(terminals[1].activeIndex, 0);
     });
 
     it("visible before hidden", (t) => {
@@ -680,7 +670,7 @@ describe("TerminalModel", () => {
       t.mock.method(terminals[1], "isVisible", () => true);
       TerminalModel.recalculateActive(new Set(terminals));
       assert.equal(terminals[0].activeIndex, 1);
-      assert.ok(terminals[1].activeIndex === 0);
+      assert.equal(terminals[1].activeIndex, 0);
     });
 
     it("activeTerminalLogic = 'all'", (t) => {
@@ -689,7 +679,7 @@ describe("TerminalModel", () => {
       t.mock.method(terminals[0], "isVisible", () => false);
       t.mock.method(terminals[1], "isVisible", () => true);
       TerminalModel.recalculateActive(new Set(terminals));
-      assert.ok(terminals[0].activeIndex === 0);
+      assert.equal(terminals[0].activeIndex, 0);
       assert.equal(terminals[1].activeIndex, 1);
     });
 
@@ -699,7 +689,7 @@ describe("TerminalModel", () => {
       terminals[1].setIndex(0);
       TerminalModel.recalculateActive(new Set(terminals));
       assert.equal(terminals[0].activeIndex, 1);
-      assert.ok(terminals[1].activeIndex === 0);
+      assert.equal(terminals[1].activeIndex, 0);
     });
 
     it("emits did-change-title", (t) => {
@@ -707,16 +697,8 @@ describe("TerminalModel", () => {
       t.mock.method(terminals[0].emitter, "emit", () => {});
       t.mock.method(terminals[1].emitter, "emit", () => {});
       TerminalModel.recalculateActive(new Set(terminals));
-      assert.ok(
-        terminals[0].emitter.emit.mock.calls.some((call) =>
-          isDeepStrictEqual(call.arguments, ["did-change-title", "title 0"]),
-        ),
-      );
-      assert.ok(
-        terminals[1].emitter.emit.mock.calls.some((call) =>
-          isDeepStrictEqual(call.arguments, ["did-change-title", "title 1"]),
-        ),
-      );
+      globalThis.assertCalledWith(terminals[0].emitter.emit, "did-change-title", "title 0");
+      globalThis.assertCalledWith(terminals[1].emitter.emit, "did-change-title", "title 1");
     });
   });
 });

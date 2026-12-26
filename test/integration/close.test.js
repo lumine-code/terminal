@@ -1,6 +1,5 @@
 const { describe, beforeEach, afterEach, it } = require("node:test");
 const assert = require("node:assert/strict");
-const { isDeepStrictEqual } = require("node:util");
 const { activatePackage, stubPty, wait } = require("../helpers");
 
 describe("closing from a focused terminal", () => {
@@ -135,7 +134,7 @@ describe("closing from a focused terminal", () => {
     const event = closeKeystroke(textarea, { shell: true });
     deliverToXterm(event);
 
-    assert.ok(onData.mock.calls.some((call) => isDeepStrictEqual(call.arguments, ["\x17"])));
+    globalThis.assertCalledWith(onData, "\x17");
     assert.notEqual(lumine.workspace.paneForItem(terminal), undefined);
     assert.equal(centerEditor.isDestroyed(), false);
   });
@@ -184,8 +183,7 @@ describe("closing from a focused terminal", () => {
     const onData = t.mock.fn();
     terminal.element.terminal.onData(onData);
     deliverToXterm(event);
-    if (process.platform !== "darwin")
-      assert.ok(onData.mock.calls.some((call) => isDeepStrictEqual(call.arguments, ["\x17"])));
+    if (process.platform !== "darwin") globalThis.assertCalledWith(onData, "\x17");
     onData.mock.resetCalls();
 
     pane.moveItemToPane(terminal, centerPane);
@@ -204,8 +202,7 @@ describe("closing from a focused terminal", () => {
     assert.equal(terminal.element, element);
     assert.equal(element.classList.contains("tab-content-separated"), true);
     deliverToXterm(event);
-    if (process.platform !== "darwin")
-      assert.ok(onData.mock.calls.some((call) => isDeepStrictEqual(call.arguments, ["\x17"])));
+    if (process.platform !== "darwin") globalThis.assertCalledWith(onData, "\x17");
   });
 
   it("closes the center editor from the dock terminal's search field", async () => {

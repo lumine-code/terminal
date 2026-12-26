@@ -1,6 +1,5 @@
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
-const { isDeepStrictEqual } = require("node:util");
 const { bindTerminalWindow } = require("../../lib/window-binding");
 
 describe("Terminal presentation frame transfer", () => {
@@ -50,37 +49,23 @@ describe("Terminal presentation frame transfer", () => {
       refresh: t.mock.fn(),
     };
     bindTerminalWindow(terminal, parent);
-    assert.deepEqual(
-      oldWindow.cancelAnimationFrame.mock.calls.map((call) => call.arguments),
-      [[11], [12], [13]],
+    assert.deepEqual(globalThis.callArgs(oldWindow.cancelAnimationFrame), [[11], [12], [13]]);
+    globalThis.assertCalledWith(oldWindow.clearInterval, 14);
+    globalThis.assertCalledWith(
+      oldWindow.document.removeEventListener,
+      "mousemove",
+      selection._mouseMoveListener,
     );
-    assert.ok(
-      oldWindow.clearInterval.mock.calls.some((call) => isDeepStrictEqual(call.arguments, [14])),
+    globalThis.assertCalledWith(
+      oldWindow.document.removeEventListener,
+      "mouseup",
+      selection._mouseUpListener,
     );
-    assert.ok(
-      ((calls, expected) => calls.some((call) => isDeepStrictEqual(call.arguments, expected)))(
-        oldWindow.document.removeEventListener.mock.calls,
-        ["mousemove", selection._mouseMoveListener],
-      ),
-    );
-    assert.ok(
-      ((calls, expected) => calls.some((call) => isDeepStrictEqual(call.arguments, expected)))(
-        oldWindow.document.removeEventListener.mock.calls,
-        ["mouseup", selection._mouseUpListener],
-      ),
-    );
-    assert.ok(
-      ((calls, expected) => calls.some((call) => isDeepStrictEqual(call.arguments, expected)))(
-        viewport.setScrollPosition.mock.calls,
-        [{ scrollTop: 120, scrollLeft: 0 }],
-      ),
-    );
+    globalThis.assertCalledWith(viewport.setScrollPosition, { scrollTop: 120, scrollLeft: 0 });
     assert.equal(selection._refreshAnimationFrame, undefined);
     assert.equal(ruler._animationFrame, undefined);
     assert.ok(selection.refresh.mock.callCount() > 0);
-    assert.ok(
-      ruler._queueRefresh.mock.calls.some((call) => isDeepStrictEqual(call.arguments, [true])),
-    );
+    globalThis.assertCalledWith(ruler._queueRefresh, true);
     assert.deepEqual(phases, ["pause", "resume"]);
     assert.equal(core._document, parent.ownerDocument);
   });

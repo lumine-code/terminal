@@ -98,10 +98,7 @@ describe("Terminal native renderer retirement", () => {
     try {
       const directory = path.join(process.env.LUMINE_HOME, "tmp");
       await element.activateLocalPathLink({ ctrlKey: true, altKey: true, button: 0 }, directory);
-      assert.deepEqual(
-        service.openExternal.mock.calls.map((call) => call.arguments),
-        [[directory]],
-      );
+      assert.deepEqual(globalThis.callArgs(service.openExternal), [[directory]]);
       assert.equal(lumine.shell.openPath.mock.callCount(), 0);
     } finally {
       provider.dispose();

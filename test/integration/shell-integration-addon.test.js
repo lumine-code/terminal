@@ -1,6 +1,5 @@
 const { describe, beforeEach, afterEach, it } = require("node:test");
 const assert = require("node:assert/strict");
-const { isDeepStrictEqual } = require("node:util");
 const { Terminal } = require("@xterm/xterm");
 const { ShellIntegrationAddon } = require("../../lib/shell-integration/addon");
 
@@ -27,9 +26,7 @@ describe("ShellIntegrationAddon", () => {
       let spy = testContext.mock.fn();
       addon.onDidChangeCwd(spy);
       await write(terminal, "\x1b]633;P;Cwd=/Users/andrew/code\x07");
-      assert.ok(
-        spy.mock.calls.some((call) => isDeepStrictEqual(call.arguments, ["/Users/andrew/code"])),
-      );
+      globalThis.assertCalledWith(spy, "/Users/andrew/code");
     });
 
     it("unescapes semicolons, backslashes, and control characters", async (testContext) => {
@@ -38,7 +35,7 @@ describe("ShellIntegrationAddon", () => {
       // A path like `/tmp/a;b\c` would be escaped by `__lumine_escape_value`
       // as `/tmp/a\x3bb\\c`.
       await write(terminal, "\x1b]633;P;Cwd=/tmp/a\\x3bb\\\\c\x07");
-      assert.ok(spy.mock.calls.some((call) => isDeepStrictEqual(call.arguments, ["/tmp/a;b\\c"])));
+      globalThis.assertCalledWith(spy, "/tmp/a;b\\c");
     });
 
     it("ignores properties other than Cwd", async (testContext) => {
@@ -76,18 +73,11 @@ describe("ShellIntegrationAddon", () => {
       await write(terminal, `\x1b]633;E;npm run build;${NONCE}\x07`);
       await write(terminal, "\x1b]633;C\x07");
 
-      assert.ok(
-        ((calls, expected) => calls.some((call) => isDeepStrictEqual(call.arguments, expected)))(
-          spy.mock.calls,
-          [
-            {
-              commandLine: "npm run build",
-              cwd: "/Users/andrew/code",
-              exitCode: undefined,
-            },
-          ],
-        ),
-      );
+      globalThis.assertCalledWith(spy, {
+        commandLine: "npm run build",
+        cwd: "/Users/andrew/code",
+        exitCode: undefined,
+      });
     });
 
     it("does not attribute a command line when the nonce is missing", async (testContext) => {

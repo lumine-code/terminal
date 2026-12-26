@@ -446,10 +446,7 @@ describe("AltLinkController asynchronous providers", () => {
     link.activate(event, WEB_URI);
     link.dispose();
     for (const method of ["hover", "leave", "activate"]) {
-      assert.deepEqual(
-        originalCallbacks[method].mock.calls.map((call) => call.arguments),
-        [[event, WEB_URI]],
-      );
+      assert.deepEqual(globalThis.callArgs(originalCallbacks[method]), [[event, WEB_URI]]);
       assert.equal(originalCallbacks[method].mock.calls.at(-1).this, originalLink);
     }
     assert.equal(originalCallbacks.dispose.mock.callCount(), 1);

@@ -1,6 +1,5 @@
 const { describe, beforeEach, it, afterEach } = require("node:test");
 const assert = require("node:assert/strict");
-const { isDeepStrictEqual } = require("node:util");
 let Terminal = require("../../lib/terminal");
 let Config = require("../../lib/config").Config;
 let TerminalModel = require("../../lib/model").TerminalModel;
@@ -34,9 +33,7 @@ describe("Terminal", () => {
       const packageInstance = await activatePackage();
       Terminal = packageInstance.mainModule;
 
-      const readKeys = lumine.config.get.mock.calls
-        .map((call) => call.arguments)
-        .map(([key]) => key);
+      const readKeys = globalThis.callArgs(lumine.config.get).map(([key]) => key);
       assert.ok(!readKeys.includes("terminal.behavior.activeTerminalLogic"));
     });
 
@@ -117,9 +114,7 @@ describe("Terminal", () => {
 
       assert.equal(Terminal.unfocus(), true);
 
-      assert.ok(
-        pane.activateItem.mock.calls.some((call) => isDeepStrictEqual(call.arguments, [editor])),
-      );
+      globalThis.assertCalledWith(pane.activateItem, editor);
       assert.ok(pane.activate.mock.callCount() > 0);
     });
 
@@ -301,28 +296,16 @@ describe("Terminal", () => {
       lumine.config.set("terminal.behavior.runInActive", false);
       await Terminal.runCommands(commands);
       assert.equal(Terminal.getActiveTerminal.mock.callCount(), 0);
-      assert.ok(
-        newTerminal.run.mock.calls.some((call) => isDeepStrictEqual(call.arguments, ["command 1"])),
-      );
-      assert.ok(
-        newTerminal.run.mock.calls.some((call) => isDeepStrictEqual(call.arguments, ["command 2"])),
-      );
+      globalThis.assertCalledWith(newTerminal.run, "command 1");
+      globalThis.assertCalledWith(newTerminal.run, "command 2");
     });
 
     it("runs commands in the active terminal if configured to do so", async () => {
       lumine.config.set("terminal.behavior.runInActive", true);
       await Terminal.runCommands(commands);
       assert.equal(Terminal.open.mock.callCount(), 0);
-      assert.ok(
-        activeTerminal.run.mock.calls.some((call) =>
-          isDeepStrictEqual(call.arguments, ["command 1"]),
-        ),
-      );
-      assert.ok(
-        activeTerminal.run.mock.calls.some((call) =>
-          isDeepStrictEqual(call.arguments, ["command 2"]),
-        ),
-      );
+      globalThis.assertCalledWith(activeTerminal.run, "command 1");
+      globalThis.assertCalledWith(activeTerminal.run, "command 2");
     });
 
     it("creates a new terminal if need be, even if configured to reuse terminals", async () => {
@@ -331,12 +314,8 @@ describe("Terminal", () => {
       await Terminal.runCommands(commands);
 
       assert.ok(Terminal.getActiveTerminal.mock.callCount() > 0);
-      assert.ok(
-        newTerminal.run.mock.calls.some((call) => isDeepStrictEqual(call.arguments, ["command 1"])),
-      );
-      assert.ok(
-        newTerminal.run.mock.calls.some((call) => isDeepStrictEqual(call.arguments, ["command 2"])),
-      );
+      globalThis.assertCalledWith(newTerminal.run, "command 1");
+      globalThis.assertCalledWith(newTerminal.run, "command 2");
     });
   });
 
@@ -391,11 +370,7 @@ describe("Terminal", () => {
       it("copies text from the active terminal", async (testContext) => {
         testContext.mock.method(lumine.clipboard, "write", () => {});
         await Terminal.copy();
-        assert.ok(
-          lumine.clipboard.write.mock.calls.some((call) =>
-            isDeepStrictEqual(call.arguments, ["copied"]),
-          ),
-        );
+        globalThis.assertCalledWith(lumine.clipboard.write, "copied");
       });
     });
 
@@ -405,11 +380,7 @@ describe("Terminal", () => {
         testContext.mock.method(lumine.clipboard, "read", () => readResult);
         testContext.mock.method(lumine.pasteProviders, "handlePaste", () => {});
         await Terminal.paste();
-        assert.ok(
-          activeTerminal.paste.mock.calls.some((call) =>
-            isDeepStrictEqual(call.arguments, ["copied"]),
-          ),
-        );
+        globalThis.assertCalledWith(activeTerminal.paste, "copied");
         // Text is the terminal's own business; the providers exist for what it
         // cannot write to a pty itself.
         assert.equal(lumine.pasteProviders.handlePaste.mock.callCount(), 0);
@@ -489,12 +460,7 @@ describe("Terminal", () => {
 
     it("handles a simple case", async () => {
       await Terminal.open(uri);
-      assert.ok(
-        ((calls, expected) => calls.some((call) => isDeepStrictEqual(call.arguments, expected)))(
-          lumine.workspace.open.mock.calls,
-          [uri, { location: "center" }],
-        ),
-      );
+      globalThis.assertCalledWith(lumine.workspace.open, uri, { location: "center" });
     });
 
     it("specifies a cwd if a target is given", async (testContext) => {
@@ -556,10 +522,7 @@ describe("Terminal", () => {
       selection.getEntryForTarget.mock.mockImplementation(() => mockResult2);
 
       assert.equal(Terminal.getPath(clicked), "/project/src/main.js");
-      assert.deepEqual(
-        selection.getEntryForTarget.mock.calls.map((call) => call.arguments),
-        [[clicked]],
-      );
+      assert.deepEqual(globalThis.callArgs(selection.getEntryForTarget), [[clicked]]);
       assert.equal(selection.getSelectionSnapshot.mock.callCount(), 0);
     });
 
