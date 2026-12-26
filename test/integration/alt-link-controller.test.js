@@ -1,14 +1,16 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("os");
 const path = require("path");
 const { Terminal } = require("@xterm/xterm");
 const { WebLinksAddon } = require("@xterm/addon-web-links");
-const { LocalPathLinkProvider } = require("../lib/link-detection/provider");
+const { LocalPathLinkProvider } = require("../../lib/link-detection/provider");
 const {
   AltLinkController,
   getLinkProviders,
-} = require("../lib/link-detection/alt-link-controller");
-const { wait } = require("./helpers");
+} = require("../../lib/link-detection/alt-link-controller");
+const { wait } = require("../helpers");
 
 const WEB_URI = "https://example.com/";
 
@@ -20,13 +22,12 @@ describe("AltLinkController", () => {
   let terminal, container, controller, fixtureDir, providers, originalMethods, links, activate;
   let hoveredLink;
 
-  beforeEach(async () => {
-    jasmine.useRealClock();
+  beforeEach(async (t) => {
     fixtureDir = await fs.promises.mkdtemp(
       path.join(fs.realpathSync(os.tmpdir()), "terminal-alt-links-"),
     );
     await fs.promises.writeFile(path.join(fixtureDir, "notes.txt"), "notes");
-    activate = jasmine.createSpy("activate");
+    activate = t.mock.fn();
     terminal = new Terminal({
       allowProposedApi: true,
       cols: 80,
@@ -67,7 +68,7 @@ describe("AltLinkController", () => {
     originalMethods = providers.map((provider) => provider.provideLinks);
     container = document.createElement("div");
     container.style.cssText = "position: fixed; left: 0; top: 0; width: 800px; height: 200px";
-    document.getElementById("jasmine-content").appendChild(container);
+    globalThis.attachToDOM(container);
     controller = new AltLinkController(terminal, container);
     terminal.open(container);
     const rendered = new Promise((resolve) => {
@@ -125,26 +126,30 @@ describe("AltLinkController", () => {
   }
 
   function expectDecorations(link, visible) {
-    expect(link.decorations.underline).toBe(visible);
-    expect(link.decorations.pointerCursor).toBe(visible);
-    expect(pointerVisible()).toBe(visible);
+    assert.equal(link.decorations.underline, visible);
+    assert.equal(link.decorations.pointerCursor, visible);
+    assert.equal(pointerVisible(), visible);
   }
 
   it("finds all three providers without changing their priority order", () => {
-    expect(providers.length).toBe(3);
-    expect(providers[2] instanceof LocalPathLinkProvider).toBe(true);
+    assert.equal(providers.length, 3);
+    assert.equal(providers[2] instanceof LocalPathLinkProvider, true);
     const copy = getLinkProviders(terminal);
     copy.pop();
-    expect(getLinkProviders(terminal)).toEqual(providers);
+    assert.deepEqual(getLinkProviders(terminal), providers);
   });
 
   it("fails explicitly if the installed xterm provider boundary changes", () => {
-    expect(() => getLinkProviders({})).toThrowError(
-      "Terminal: Unsupported xterm link provider API.",
+    assert.throws(
+      () => getLinkProviders({}),
+      (error) =>
+        error instanceof Error &&
+        error.message === "Terminal: Unsupported xterm link provider API.",
     );
-    expect(() =>
-      getLinkProviders({ _core: { _linkProviderService: { linkProviders: [{}] } } }),
-    ).toThrowError();
+    assert.throws(
+      () => getLinkProviders({ _core: { _linkProviderService: { linkProviders: [{}] } } }),
+      Error,
+    );
   });
 
   for (const [name, row, providerIndex] of [
@@ -156,7 +161,7 @@ describe("AltLinkController", () => {
       mouse("mousemove", 2, row);
       await waitForHover(providerIndex);
       const link = links.get(providerIndex)?.[0];
-      expect(link).toBeDefined();
+      assert.notEqual(link, undefined);
       expectDecorations(link, false);
       key("keydown", { altKey: true });
       expectDecorations(link, true);
@@ -166,22 +171,22 @@ describe("AltLinkController", () => {
       expectDecorations(link, true);
     });
 
-    it(`opens the ${name} once on Alt-left-click without emitting cursor movement`, async () => {
-      const data = jasmine.createSpy("data");
+    it(`opens the ${name} once on Alt-left-click without emitting cursor movement`, async (t) => {
+      const data = t.mock.fn();
       terminal.onData(data);
       mouse("mousemove", 2, row, { altKey: true });
       await waitForHover(providerIndex);
       mouse("mousedown", 2, row, { altKey: true });
-      expect(terminal.options.altClickMovesCursor).toBe(false);
+      assert.equal(terminal.options.altClickMovesCursor, false);
       mouse("mouseup", 2, row, { altKey: true });
       await wait(0);
-      expect(activate).toHaveBeenCalledTimes(1);
-      expect(data).not.toHaveBeenCalled();
-      expect(terminal.options.altClickMovesCursor).toBe(true);
+      assert.equal(activate.mock.callCount(), 1);
+      assert.equal(data.mock.callCount(), 0);
+      assert.equal(terminal.options.altClickMovesCursor, true);
     });
 
-    it(`preserves Ctrl and Alt on the ${name} without emitting cursor movement`, async () => {
-      const data = jasmine.createSpy("data");
+    it(`preserves Ctrl and Alt on the ${name} without emitting cursor movement`, async (t) => {
+      const data = t.mock.fn();
       terminal.onData(data);
       mouse("mousemove", 2, row, { ctrlKey: true, altKey: true });
       await waitForHover(providerIndex);
@@ -189,11 +194,11 @@ describe("AltLinkController", () => {
       mouse("mouseup", 2, row, { ctrlKey: true, altKey: true });
       await wait(0);
 
-      expect(activate).toHaveBeenCalledTimes(1);
-      expect(activate.calls.mostRecent().args[0].ctrlKey).toBe(true);
-      expect(activate.calls.mostRecent().args[0].altKey).toBe(true);
-      expect(data).not.toHaveBeenCalled();
-      expect(terminal.options.altClickMovesCursor).toBe(true);
+      assert.equal(activate.mock.callCount(), 1);
+      assert.equal(activate.mock.calls.at(-1).arguments[0].ctrlKey, true);
+      assert.equal(activate.mock.calls.at(-1).arguments[0].altKey, true);
+      assert.equal(data.mock.callCount(), 0);
+      assert.equal(terminal.options.altClickMovesCursor, true);
     });
 
     it(`keeps ordinary and Ctrl/Cmd clicks on the ${name} inactive`, async () => {
@@ -204,8 +209,8 @@ describe("AltLinkController", () => {
         mouse("mousedown", 2, row, modifiers);
         mouse("mouseup", 2, row, modifiers);
       }
-      expect(activate).not.toHaveBeenCalled();
-      expect(terminal.options.altClickMovesCursor).toBe(true);
+      assert.equal(activate.mock.callCount(), 0);
+      assert.equal(terminal.options.altClickMovesCursor, true);
     });
   }
 
@@ -221,7 +226,7 @@ describe("AltLinkController", () => {
       mouse("mouseup", 2, 3, modifiers);
       await wait(0);
 
-      expect(activate).not.toHaveBeenCalled();
+      assert.equal(activate.mock.callCount(), 0);
     });
 
     it(`ignores ${modifiers.ctrlKey ? "Ctrl and Shift" : "Shift"} on a browser link`, async () => {
@@ -232,7 +237,7 @@ describe("AltLinkController", () => {
       mouse("mouseup", 2, 1, modifiers);
       await wait(0);
 
-      expect(activate).not.toHaveBeenCalled();
+      assert.equal(activate.mock.callCount(), 0);
     });
 
     it(`keeps an OSC 8 file link inactive with ${modifiers.ctrlKey ? "Ctrl and Shift" : "Shift"}`, async () => {
@@ -246,16 +251,16 @@ describe("AltLinkController", () => {
       mouse("mouseup", 2, 4, modifiers);
       await wait(0);
 
-      expect(activate).not.toHaveBeenCalled();
+      assert.equal(activate.mock.callCount(), 0);
     });
   }
 
   it("restores current Alt decorations when a cached link is entered again on the same row", async () => {
     mouse("mousemove", 2, 1, { altKey: true });
     await waitForHover(1);
-    expect(pointerVisible()).toBe(true);
+    assert.equal(pointerVisible(), true);
     mouse("mousemove", 30, 1, { altKey: true });
-    expect(pointerVisible()).toBe(false);
+    assert.equal(pointerVisible(), false);
     key("keyup");
     mouse("mousemove", 2, 1);
     expectDecorations(links.get(1)[0], false);
@@ -269,12 +274,12 @@ describe("AltLinkController", () => {
   it("moves decorations between links and removes them over plain text", async () => {
     mouse("mousemove", 2, 1, { altKey: true });
     await waitForHover(1);
-    expect(pointerVisible()).toBe(true);
+    assert.equal(pointerVisible(), true);
     mouse("mousemove", 2, 2, { altKey: true });
     await waitForHover(0);
     expectDecorations(links.get(0)[0], true);
     mouse("mousemove", 30, 2, { altKey: true });
-    expect(pointerVisible()).toBe(false);
+    assert.equal(pointerVisible(), false);
   });
 
   it("clears stationary decorations and restores cursor movement on window blur", async () => {
@@ -283,7 +288,7 @@ describe("AltLinkController", () => {
     mouse("mousedown", 2, 1, { altKey: true });
     window.dispatchEvent(new Event("blur"));
     expectDecorations(links.get(1)[0], false);
-    expect(terminal.options.altClickMovesCursor).toBe(true);
+    assert.equal(terminal.options.altClickMovesCursor, true);
   });
 
   it("keeps the hovered link available when keyboard focus changes inside the window", async () => {
@@ -294,16 +299,16 @@ describe("AltLinkController", () => {
     expectDecorations(links.get(1)[0], true);
   });
 
-  it("keeps xterm Alt-click cursor movement over ordinary text", async () => {
-    const data = jasmine.createSpy("data");
+  it("keeps xterm Alt-click cursor movement over ordinary text", async (t) => {
+    const data = t.mock.fn();
     terminal.onData(data);
     mouse("mousemove", 30, 3, { altKey: true });
     await wait(30);
     mouse("mousedown", 30, 3, { altKey: true });
-    expect(terminal.options.altClickMovesCursor).toBe(true);
+    assert.equal(terminal.options.altClickMovesCursor, true);
     mouse("mouseup", 30, 3, { altKey: true });
-    expect(activate).not.toHaveBeenCalled();
-    expect(data).toHaveBeenCalled();
+    assert.equal(activate.mock.callCount(), 0);
+    assert.ok(data.mock.callCount() > 0);
   });
 
   it("keeps cursor movement disabled after leaving during an Alt-link gesture", async () => {
@@ -311,14 +316,14 @@ describe("AltLinkController", () => {
     await waitForHover(1);
     mouse("mousedown", 2, 1, { altKey: true });
     container.dispatchEvent(new MouseEvent("mouseleave"));
-    expect(pointerVisible()).toBe(false);
-    expect(terminal.options.altClickMovesCursor).toBe(false);
+    assert.equal(pointerVisible(), false);
+    assert.equal(terminal.options.altClickMovesCursor, false);
     document.dispatchEvent(new MouseEvent("mouseup", { altKey: true, button: 0 }));
     // A document capture listener must not restore before SelectionService's
     // own mouseup listener has run.
-    expect(terminal.options.altClickMovesCursor).toBe(false);
+    assert.equal(terminal.options.altClickMovesCursor, false);
     await wait(0);
-    expect(terminal.options.altClickMovesCursor).toBe(true);
+    assert.equal(terminal.options.altClickMovesCursor, true);
   });
 
   it("preserves a disabled cursor-movement option after an Alt-link gesture", async () => {
@@ -328,7 +333,7 @@ describe("AltLinkController", () => {
     mouse("mousedown", 2, 1, { altKey: true });
     mouse("mouseup", 2, 1, { altKey: true });
     await wait(0);
-    expect(terminal.options.altClickMovesCursor).toBe(false);
+    assert.equal(terminal.options.altClickMovesCursor, false);
   });
 
   it("leaves ordinary mouse selection available across a link", async () => {
@@ -337,8 +342,8 @@ describe("AltLinkController", () => {
     mouse("mousedown", 2, 1);
     mouse("mousemove", 10, 1, { buttons: 1 });
     mouse("mouseup", 10, 1);
-    expect(terminal.getSelection().length).toBeGreaterThan(1);
-    expect(activate).not.toHaveBeenCalled();
+    assert.ok(terminal.getSelection().length > 1);
+    assert.equal(activate.mock.callCount(), 0);
   });
 
   it("restores providers and removes key listeners when disposed, allowing recreation", async () => {
@@ -347,10 +352,13 @@ describe("AltLinkController", () => {
     mouse("mousedown", 2, 1, { altKey: true });
     controller.dispose();
     expectDecorations(links.get(1)[0], false);
-    expect(terminal.options.altClickMovesCursor).toBe(true);
-    expect(providers.map((provider) => provider.provideLinks)).toEqual(originalMethods);
+    assert.equal(terminal.options.altClickMovesCursor, true);
+    assert.deepEqual(
+      providers.map((provider) => provider.provideLinks),
+      originalMethods,
+    );
     key("keydown", { altKey: true });
-    expect(pointerVisible()).toBe(false);
+    assert.equal(pointerVisible(), false);
     controller = new AltLinkController(terminal, container);
     mouse("mousemove", 2, 2);
     await waitForHover(0);
@@ -362,16 +370,16 @@ describe("AltLinkController", () => {
 describe("AltLinkController asynchronous providers", () => {
   let terminal, controller, element, finish, callback, originalLink, originalCallbacks, provider;
 
-  beforeEach(() => {
+  beforeEach((t) => {
     element = document.createElement("div");
-    document.getElementById("jasmine-content").appendChild(element);
+    globalThis.attachToDOM(element);
     originalLink = {
       text: WEB_URI,
       range: { start: { x: 1, y: 1 }, end: { x: 20, y: 1 } },
-      activate: jasmine.createSpy("activate"),
-      hover: jasmine.createSpy("hover"),
-      leave: jasmine.createSpy("leave"),
-      dispose: jasmine.createSpy("dispose"),
+      activate: t.mock.fn(),
+      hover: t.mock.fn(),
+      leave: t.mock.fn(),
+      dispose: t.mock.fn(),
     };
     originalCallbacks = { ...originalLink };
     provider = {
@@ -384,7 +392,7 @@ describe("AltLinkController asynchronous providers", () => {
       _core: { _linkProviderService: { linkProviders: [provider] } },
     };
     controller = new AltLinkController(terminal, element);
-    callback = jasmine.createSpy("callback");
+    callback = t.mock.fn();
   });
 
   afterEach(() => {
@@ -401,11 +409,11 @@ describe("AltLinkController asynchronous providers", () => {
     provider.provideLinks(1, callback);
     document.dispatchEvent(new KeyboardEvent("keyup", { key: "Alt" }));
     finish([originalLink]);
-    const link = callback.calls.mostRecent().args[0][0];
-    expect(link.decorations.underline).toBe(false);
-    expect(link.decorations.pointerCursor).toBe(false);
-    expect(link.text).toBe(originalLink.text);
-    expect(link.range).toBe(originalLink.range);
+    const link = callback.mock.calls.at(-1).arguments[0][0];
+    assert.equal(link.decorations.underline, false);
+    assert.equal(link.decorations.pointerCursor, false);
+    assert.equal(link.text, originalLink.text);
+    assert.equal(link.range, originalLink.range);
   });
 
   for (const event of ["mouseleave", "blur"]) {
@@ -414,9 +422,9 @@ describe("AltLinkController asynchronous providers", () => {
       provider.provideLinks(1, callback);
       (event === "blur" ? window : element).dispatchEvent(new Event(event));
       finish([originalLink]);
-      const link = callback.calls.mostRecent().args[0][0];
-      expect(link.decorations.underline).toBe(false);
-      expect(link.decorations.pointerCursor).toBe(false);
+      const link = callback.mock.calls.at(-1).arguments[0][0];
+      assert.equal(link.decorations.underline, false);
+      assert.equal(link.decorations.pointerCursor, false);
     });
   }
 
@@ -424,23 +432,26 @@ describe("AltLinkController asynchronous providers", () => {
     provider.provideLinks(1, callback);
     controller.dispose();
     finish([originalLink]);
-    expect(callback).not.toHaveBeenCalled();
+    assert.equal(callback.mock.callCount(), 0);
   });
 
   it("preserves provider callbacks, their receiver and arguments", () => {
     move(true);
     provider.provideLinks(1, callback);
     finish([originalLink]);
-    const link = callback.calls.mostRecent().args[0][0];
+    const link = callback.mock.calls.at(-1).arguments[0][0];
     const event = new MouseEvent("mouseup", { altKey: true, button: 0 });
     link.hover(event, WEB_URI);
     link.leave(event, WEB_URI);
     link.activate(event, WEB_URI);
     link.dispose();
     for (const method of ["hover", "leave", "activate"]) {
-      expect(originalCallbacks[method]).toHaveBeenCalledOnceWith(event, WEB_URI);
-      expect(originalCallbacks[method].calls.mostRecent().object).toBe(originalLink);
+      assert.deepEqual(
+        originalCallbacks[method].mock.calls.map((call) => call.arguments),
+        [[event, WEB_URI]],
+      );
+      assert.equal(originalCallbacks[method].mock.calls.at(-1).this, originalLink);
     }
-    expect(originalCallbacks.dispose).toHaveBeenCalledTimes(1);
+    assert.equal(originalCallbacks.dispose.mock.callCount(), 1);
   });
 });

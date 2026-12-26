@@ -49,12 +49,7 @@ module.exports = [
     rules: { "n/no-process-exit": "off" },
   },
   {
-    // Jasmine specs run in the editor's test runner; they load devDependencies
-    // and fixtures by paths the resolver can't follow.
-    files: ["spec/**", "**/*-spec.js"],
-    languageOptions: {
-      globals: { ...globals.jasmine },
-    },
+    files: ["test/helpers.js", "test/integration/**"],
     rules: {
       "n/no-missing-require": "off",
       "n/no-unpublished-require": "off",

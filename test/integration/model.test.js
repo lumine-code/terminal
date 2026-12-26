@@ -1,4 +1,7 @@
-const { TerminalModel } = require("../lib/model");
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
+const { isDeepStrictEqual } = require("node:util");
+const { TerminalModel } = require("../../lib/model");
 
 const fs = require("node:fs/promises");
 const path = require("path");
@@ -9,116 +12,129 @@ temp.track();
 describe("TerminalModel", () => {
   let model, pane, element, tmpdir, uri, terminals;
 
-  beforeEach(async () => {
+  beforeEach(async (t) => {
     uri = "terminal://some-session-id";
     terminals = new Set();
     model = new TerminalModel({ uri, terminals });
     await model.ready();
-    pane = jasmine.createSpyObj("pane", ["destroyItem", "getActiveItem", "activateItem"]);
-    element = jasmine.createSpyObj("element", [
-      "destroy",
-      "refitTerminal",
-      "focusTerminal",
-      "clickOnCurrentAnchor",
-      "getCurrentAnchorHref",
-      "restartPtyProcess",
-    ]);
-    element.terminal = jasmine.createSpyObj("terminal", ["getSelection"]);
-    element.pty = jasmine.createSpyObj("pty", ["write"]);
+    pane = { destroyItem: t.mock.fn(), getActiveItem: t.mock.fn(), activateItem: t.mock.fn() };
+    element = {
+      destroy: t.mock.fn(),
+      refitTerminal: t.mock.fn(),
+      focusTerminal: t.mock.fn(),
+      clickOnCurrentAnchor: t.mock.fn(),
+      getCurrentAnchorHref: t.mock.fn(),
+      restartPtyProcess: t.mock.fn(),
+    };
+    element.terminal = { getSelection: t.mock.fn() };
+    element.pty = { write: t.mock.fn() };
     tmpdir = await temp.mkdir();
   });
 
   afterEach(async () => await temp.cleanup());
 
-  it("handles a previous active item that has no getPath() method", async () => {
+  it("handles a previous active item that has no getPath() method", async (t) => {
     lumine.config.set("terminal.terminal.useProjectRootAsCwd", true);
     lumine.project.setPaths([tmpdir]);
-    spyOn(lumine.workspace, "getActivePaneItem").and.returnValue({});
+    const getActivePaneItemResult = {};
+    t.mock.method(lumine.workspace, "getActivePaneItem", () => getActivePaneItemResult);
     let newModel = new TerminalModel({ uri, terminals });
     await newModel.ready();
-    expect(newModel.cwd).toBe(tmpdir);
+    assert.equal(newModel.cwd, tmpdir);
   });
 
-  it("handles a previous active item whose getPath() method returns a directory", async () => {
+  it("handles a previous active item whose getPath() method returns a directory", async (t) => {
     lumine.config.set("terminal.terminal.useProjectRootAsCwd", true);
     let someOtherTmpDir = await temp.mkdir();
-    let previousActiveItem = jasmine.createSpyObj("somemodel", ["getPath"]);
+    let previousActiveItem = { getPath: t.mock.fn() };
     lumine.project.setPaths([someOtherTmpDir, tmpdir]);
-    previousActiveItem.getPath.and.returnValue(tmpdir);
-    spyOn(lumine.workspace, "getActivePaneItem").and.returnValue(previousActiveItem);
+    const mockResult = tmpdir;
+    previousActiveItem.getPath.mock.mockImplementation(() => mockResult);
+    const getActivePaneItemResult2 = previousActiveItem;
+    t.mock.method(lumine.workspace, "getActivePaneItem", () => getActivePaneItemResult2);
     let newModel = new TerminalModel({ uri, terminals });
     await newModel.ready();
-    expect(newModel.cwd).toBe(tmpdir);
+    assert.equal(newModel.cwd, tmpdir);
   });
 
-  it("handles a previous active item whose getPath() method returns a file", async () => {
+  it("handles a previous active item whose getPath() method returns a file", async (t) => {
     lumine.config.set("terminal.terminal.useProjectRootAsCwd", true);
     let someOtherTmpDir = await temp.mkdir();
-    let previousActiveItem = jasmine.createSpyObj("somemodel", ["getPath"]);
+    let previousActiveItem = { getPath: t.mock.fn() };
     lumine.project.setPaths([someOtherTmpDir, tmpdir]);
-    previousActiveItem.getPath.and.returnValue(`${tmpdir}${path.sep}foo.txt`);
-    spyOn(lumine.workspace, "getActivePaneItem").and.returnValue(previousActiveItem);
+    const mockResult2 = `${tmpdir}${path.sep}foo.txt`;
+    previousActiveItem.getPath.mock.mockImplementation(() => mockResult2);
+    const getActivePaneItemResult3 = previousActiveItem;
+    t.mock.method(lumine.workspace, "getActivePaneItem", () => getActivePaneItemResult3);
     let newModel = new TerminalModel({ uri, terminals });
     await newModel.ready();
-    expect(newModel.cwd).toBe(tmpdir);
+    assert.equal(newModel.cwd, tmpdir);
   });
 
-  it('handles a previous active item that has a "selectedPath" property that returns a directory', async () => {
+  it('handles a previous active item that has a "selectedPath" property that returns a directory', async (t) => {
     lumine.config.set("terminal.terminal.useProjectRootAsCwd", true);
     let someOtherTmpDir = await temp.mkdir();
     lumine.project.setPaths([someOtherTmpDir, tmpdir]);
     let previousActiveItem = {};
     previousActiveItem.selectedPath = tmpdir;
-    spyOn(lumine.workspace, "getActivePaneItem").and.returnValue(previousActiveItem);
+    const getActivePaneItemResult4 = previousActiveItem;
+    t.mock.method(lumine.workspace, "getActivePaneItem", () => getActivePaneItemResult4);
     let newModel = new TerminalModel({ uri, terminals });
     await newModel.ready();
-    expect(newModel.cwd).toBe(tmpdir);
+    assert.equal(newModel.cwd, tmpdir);
   });
 
-  it('handles a previous active item that has a "selectedPath" property that returns a file', async () => {
+  it('handles a previous active item that has a "selectedPath" property that returns a file', async (t) => {
     lumine.config.set("terminal.terminal.useProjectRootAsCwd", true);
     let someOtherTmpDir = await temp.mkdir();
     lumine.project.setPaths([someOtherTmpDir, tmpdir]);
     let previousActiveItem = {};
     previousActiveItem.selectedPath = `${tmpdir}${path.sep}foo.txt`;
-    spyOn(lumine.workspace, "getActivePaneItem").and.returnValue(previousActiveItem);
+    const getActivePaneItemResult5 = previousActiveItem;
+    t.mock.method(lumine.workspace, "getActivePaneItem", () => getActivePaneItemResult5);
     let newModel = new TerminalModel({ uri, terminals });
     await newModel.ready();
-    expect(newModel.cwd).toBe(tmpdir);
+    assert.equal(newModel.cwd, tmpdir);
   });
 
-  it("handles a previous active item whose getPath() returns an invalid path", async () => {
+  it("handles a previous active item whose getPath() returns an invalid path", async (t) => {
     let dirPath = path.join(tmpdir, "dir");
     await fs.mkdir(dirPath);
     lumine.project.setPaths([dirPath]);
-    let previousActiveItem = jasmine.createSpyObj("somemodel", ["getPath"]);
-    previousActiveItem.getPath.and.returnValue(path.join(tmpdir, "non-existent-dir"));
-    spyOn(lumine.workspace, "getActivePaneItem").and.returnValue(previousActiveItem);
+    let previousActiveItem = { getPath: t.mock.fn() };
+    const mockResult3 = path.join(tmpdir, "non-existent-dir");
+    previousActiveItem.getPath.mock.mockImplementation(() => mockResult3);
+    const getActivePaneItemResult6 = previousActiveItem;
+    t.mock.method(lumine.workspace, "getActivePaneItem", () => getActivePaneItemResult6);
     let newModel = new TerminalModel({ uri, terminals });
     await newModel.ready();
-    expect(newModel.cwd).toBe(dirPath);
+    assert.equal(newModel.cwd, dirPath);
   });
 
-  it("handles a previous active item which exists in the project path and has getPath()", async () => {
-    let previousActiveItem = jasmine.createSpyObj("somemodel", ["getPath"]);
-    previousActiveItem.getPath.and.returnValue("/some/dir/file");
-    spyOn(lumine.workspace, "getActivePaneItem").and.returnValue(previousActiveItem);
+  it("handles a previous active item which exists in the project path and has getPath()", async (t) => {
+    let previousActiveItem = { getPath: t.mock.fn() };
+    previousActiveItem.getPath.mock.mockImplementation(() => "/some/dir/file");
+    const getActivePaneItemResult7 = previousActiveItem;
+    t.mock.method(lumine.workspace, "getActivePaneItem", () => getActivePaneItemResult7);
     const expected = ["/some/dir", null];
-    spyOn(lumine.project, "relativizePath").and.returnValue(expected);
+    const relativizePathResult = expected;
+    t.mock.method(lumine.project, "relativizePath", () => relativizePathResult);
     const newModel = new TerminalModel({ uri, terminals });
     await newModel.ready();
-    expect(newModel.cwd).toBe(expected[0]);
+    assert.equal(newModel.cwd, expected[0]);
   });
 
-  it("handles a previous active item which exists in the project path and has selectedPath", async () => {
+  it("handles a previous active item which exists in the project path and has selectedPath", async (t) => {
     let previousActiveItem = {};
     previousActiveItem.selectedPath = "/some/dir/file";
-    spyOn(lumine.workspace, "getActivePaneItem").and.returnValue(previousActiveItem);
+    const getActivePaneItemResult8 = previousActiveItem;
+    t.mock.method(lumine.workspace, "getActivePaneItem", () => getActivePaneItemResult8);
     const expected = ["/some/dir", null];
-    spyOn(lumine.project, "relativizePath").and.returnValue(expected);
+    const relativizePathResult2 = expected;
+    t.mock.method(lumine.project, "relativizePath", () => relativizePathResult2);
     const newModel = new TerminalModel({ uri, terminals });
     await newModel.ready();
-    expect(newModel.cwd).toBe(expected[0]);
+    assert.equal(newModel.cwd, expected[0]);
   });
 
   it("handles being constructed with a target cwd", async () => {
@@ -127,12 +143,12 @@ describe("TerminalModel", () => {
     url.searchParams.set("cwd", __filename);
     let newModel = new TerminalModel({ uri: url.href, terminals });
     await newModel.ready();
-    expect(newModel.cwd).toBe(expected);
+    assert.equal(newModel.cwd, expected);
   });
 
   it("serializes", () => {
     let specificUri = model.getURI();
-    expect(model.serialize()).toEqual({
+    assert.deepEqual(model.serialize(), {
       deserializer: "TerminalModel",
       version: "1.0.0",
       uri: specificUri,
@@ -140,8 +156,8 @@ describe("TerminalModel", () => {
   });
 
   it("allows every pane container with the center as its default", () => {
-    expect(model.getDefaultLocation()).toBe("center");
-    expect(model.getAllowedLocations()).toEqual(["center", "bottom", "left", "right"]);
+    assert.equal(model.getDefaultLocation(), "center");
+    assert.deepEqual(model.getAllowedLocations(), ["center", "bottom", "left", "right"]);
   });
 
   describe("setCwd()", () => {
@@ -149,7 +165,7 @@ describe("TerminalModel", () => {
       model.setCwd(undefined);
       const events = [];
       const subscription = model.onDidChangeURI(({ oldURI, newURI }) => {
-        expect(model.getURI()).toBe(newURI);
+        assert.equal(model.getURI(), newURI);
         events.push([oldURI, newURI]);
       });
       const metadata = model.onDidChangeMetadata(() => events.push("metadata"));
@@ -161,41 +177,49 @@ describe("TerminalModel", () => {
       subscription.dispose();
       metadata.dispose();
       model.setCwd(tmpdir);
-      expect(events).toEqual([[uri, directoryURI], "metadata", [directoryURI, uri], "metadata"]);
+      assert.deepEqual(events, [[uri, directoryURI], "metadata", [directoryURI, uri], "metadata"]);
     });
 
-    it("retires the requested URI when initialization finds no working directory", async () => {
-      spyOn(TerminalModel.prototype, "getInitialCwd").and.resolveTo(undefined);
+    it("retires the requested URI when initialization finds no working directory", async (t) => {
+      const getInitialCwdResult = undefined;
+      t.mock.method(TerminalModel.prototype, "getInitialCwd", async () => getInitialCwdResult);
       const requested = uri + "?profile=default&cwd=missing";
       const pending = new TerminalModel({ uri: requested, terminals });
-      const changed = jasmine.createSpy("URI changed");
+      const changed = t.mock.fn();
       pending.onDidChangeURI(changed);
       try {
         await pending.ready();
-        expect(pending.cwd).toBeUndefined();
-        expect(changed).toHaveBeenCalledOnceWith({
-          oldURI: requested,
-          newURI: uri + "?profile=default",
-        });
+        assert.equal(pending.cwd, undefined);
+        assert.deepEqual(
+          changed.mock.calls.map((call) => call.arguments),
+          [
+            [
+              {
+                oldURI: requested,
+                newURI: uri + "?profile=default",
+              },
+            ],
+          ],
+        );
       } finally {
         pending.destroy();
       }
     });
 
     it("updates the live cwd and the serialized URI", () => {
-      expect(model.setCwd(tmpdir)).toBe(true);
-      expect(model.cwd).toBe(tmpdir);
-      expect(new URL(model.getURI()).searchParams.get("cwd")).toBe(tmpdir);
-      expect(new URL(model.copy().getURI()).searchParams.get("cwd")).toBe(tmpdir);
+      assert.equal(model.setCwd(tmpdir), true);
+      assert.equal(model.cwd, tmpdir);
+      assert.equal(new URL(model.getURI()).searchParams.get("cwd"), tmpdir);
+      assert.equal(new URL(model.copy().getURI()).searchParams.get("cwd"), tmpdir);
     });
 
     it("rejects relative paths and deletes the URI parameter when cleared", () => {
       model.setCwd(tmpdir);
-      expect(model.setCwd("relative/path")).toBe(false);
-      expect(model.cwd).toBe(tmpdir);
-      expect(model.setCwd(undefined)).toBe(true);
-      expect(model.cwd).toBeUndefined();
-      expect(new URL(model.getURI()).searchParams.has("cwd")).toBe(false);
+      assert.equal(model.setCwd("relative/path"), false);
+      assert.equal(model.cwd, tmpdir);
+      assert.equal(model.setCwd(undefined), true);
+      assert.equal(model.cwd, undefined);
+      assert.equal(new URL(model.getURI()).searchParams.has("cwd"), false);
     });
   });
 
@@ -203,19 +227,19 @@ describe("TerminalModel", () => {
     it("destroys the element", () => {
       model.element = element;
       model.destroy();
-      expect(model.element.destroy).toHaveBeenCalled();
+      assert.ok(model.element.destroy.mock.callCount() > 0);
     });
 
     it("removes the terminal from the master set", () => {
-      expect(terminals.has(model)).toBe(true);
+      assert.equal(terminals.has(model), true);
       model.destroy();
-      expect(terminals.has(model)).toBe(false);
+      assert.equal(terminals.has(model), false);
     });
   });
 
   describe("getTitle()", () => {
     it("uses the standard title by default", () => {
-      expect(model.getTitle()).toBe("Terminal");
+      assert.equal(model.getTitle(), "Terminal");
     });
   });
 
@@ -223,35 +247,35 @@ describe("TerminalModel", () => {
     it("returns the element", () => {
       let expected = { something: "something" };
       model.element = expected;
-      expect(model.getElement()).toBe(expected);
+      assert.equal(model.getElement(), expected);
     });
   });
 
   describe("getLongTitle()", () => {
     it("returns the correct long title when the title is the default", () => {
-      expect(model.getLongTitle()).toBe("Terminal");
+      assert.equal(model.getLongTitle(), "Terminal");
     });
 
     it("returns the correct long title when the title has been customized", () => {
       model.title = "some new title";
-      expect(model.getLongTitle()).toBe("Terminal (some new title)");
+      assert.equal(model.getLongTitle(), "Terminal (some new title)");
     });
   });
 
   describe("onDidChangeTitle()", () => {
-    it("broadcasts title changes", () => {
-      let spy = jasmine.createSpy("titleSpy");
+    it("broadcasts title changes", (t) => {
+      let spy = t.mock.fn();
       let disposable = model.onDidChangeTitle(spy);
       let expected = "new title";
       model.emitter.emit("did-change-title", expected);
-      expect(spy).toHaveBeenCalledWith(expected);
+      assert.ok(spy.mock.calls.some((call) => isDeepStrictEqual(call.arguments, [expected])));
       disposable.dispose();
     });
   });
 
   describe("getIconName()", () => {
     it("shows the correct icon", () => {
-      expect(model.getIconName()).toBe("terminal");
+      assert.equal(model.getIconName(), "terminal");
     });
   });
 
@@ -262,7 +286,7 @@ describe("TerminalModel", () => {
     // opened from an editor's context menu claimed that editor's file as its
     // own, tooltip and orange tab included.
     it("implements no ::getPath", () => {
-      expect(model.getPath).toBeUndefined();
+      assert.equal(model.getPath, undefined);
     });
 
     it("keeps its working directory to itself", async () => {
@@ -271,21 +295,22 @@ describe("TerminalModel", () => {
       let newModel = new TerminalModel({ uri: url.href, terminals });
       await newModel.ready();
 
-      expect(newModel.cwd).toBe(__dirname);
-      expect(newModel.getPath).toBeUndefined();
+      assert.equal(newModel.cwd, __dirname);
+      assert.equal(newModel.getPath, undefined);
     });
   });
 
-  it("starts a terminal opened from a terminal in that terminal's directory", async () => {
+  it("starts a terminal opened from a terminal in that terminal's directory", async (t) => {
     let previousActiveItem = new TerminalModel({ uri, terminals });
     await previousActiveItem.ready();
     previousActiveItem.cwd = tmpdir;
-    spyOn(lumine.workspace, "getActivePaneItem").and.returnValue(previousActiveItem);
+    const getActivePaneItemResult9 = previousActiveItem;
+    t.mock.method(lumine.workspace, "getActivePaneItem", () => getActivePaneItemResult9);
 
     let newModel = new TerminalModel({ uri, terminals });
     await newModel.ready();
 
-    expect(newModel.cwd).toBe(tmpdir);
+    assert.equal(newModel.cwd, tmpdir);
   });
 
   describe("the file-state contract", () => {
@@ -293,52 +318,59 @@ describe("TerminalModel", () => {
     // entirely. `tabs` and core both feature-detect these, and a terminal that
     // reported itself modified was skipped by `tabs:close-saved-tabs`.
     it("implements neither ::getFileState nor ::onDidChangeFileState", () => {
-      expect(model.getFileState).toBeUndefined();
-      expect(model.onDidChangeFileState).toBeUndefined();
+      assert.equal(model.getFileState, undefined);
+      assert.equal(model.onDidChangeFileState, undefined);
     });
 
     it("implements neither ::shouldPromptToSave nor ::save", () => {
-      expect(model.shouldPromptToSave).toBeUndefined();
-      expect(model.save).toBeUndefined();
+      assert.equal(model.shouldPromptToSave, undefined);
+      assert.equal(model.save, undefined);
     });
   });
 
   describe("handleNewData()", () => {
-    it("functions as expected when the model initially has no pane set", () => {
-      pane.getActiveItem.and.returnValue({});
-      spyOn(lumine.workspace, "paneForItem").and.returnValue(pane);
+    it("functions as expected when the model initially has no pane set", (t) => {
+      const mockResult4 = {};
+      pane.getActiveItem.mock.mockImplementation(() => mockResult4);
+      const paneForItemResult = pane;
+      t.mock.method(lumine.workspace, "paneForItem", () => paneForItemResult);
       model.handleNewData();
-      expect(lumine.workspace.paneForItem).toHaveBeenCalled();
+      assert.ok(lumine.workspace.paneForItem.mock.callCount() > 0);
     });
 
-    it("emits a title change only when the title actually changed", () => {
+    it("emits a title change only when the title actually changed", (t) => {
       model.pane = pane;
       model.title = "one";
-      spyOn(model.emitter, "emit");
+      t.mock.method(model.emitter, "emit", () => {});
       model.handleNewData();
       model.handleNewData();
-      expect(
-        model.emitter.emit.calls.all().filter((call) => call.args[0] === "did-change-title").length,
-      ).toBe(1);
+      assert.equal(
+        model.emitter.emit.mock.calls.filter((call) => call.arguments[0] === "did-change-title")
+          .length,
+        1,
+      );
     });
 
-    it("never emits a file-state change, whether or not it is the active item", () => {
-      pane.getActiveItem.and.returnValue({});
+    it("never emits a file-state change, whether or not it is the active item", (t) => {
+      const mockResult5 = {};
+      pane.getActiveItem.mock.mockImplementation(() => mockResult5);
       model.pane = pane;
-      spyOn(model.emitter, "emit");
+      t.mock.method(model.emitter, "emit", () => {});
       model.handleNewData();
-      pane.getActiveItem.and.returnValue(model);
+      const mockResult6 = model;
+      pane.getActiveItem.mock.mockImplementation(() => mockResult6);
       model.handleNewData();
-      expect(
-        model.emitter.emit.calls.all().filter((call) => call.args[0] === "did-change-file-state")
-          .length,
-      ).toBe(0);
+      assert.ok(
+        model.emitter.emit.mock.calls.filter(
+          (call) => call.arguments[0] === "did-change-file-state",
+        ).length === 0,
+      );
     });
   });
 
   describe("getSessionId()", () => {
     it("returns a unique ID for the terminal", () => {
-      expect(model.getSessionId()).toBe("some-session-id");
+      assert.equal(model.getSessionId(), "some-session-id");
     });
   });
 
@@ -350,50 +382,59 @@ describe("TerminalModel", () => {
     it("should be able to refit the terminal with an element set", () => {
       model.element = element;
       model.refitTerminal();
-      expect(model.element.refitTerminal).toHaveBeenCalled();
+      assert.ok(model.element.refitTerminal.mock.callCount() > 0);
     });
   });
 
   describe("focusTerminal()", () => {
     it("activates the pane item before focusing the terminal", async () => {
       const order = [];
-      pane.activateItem.and.callFake(() => order.push("pane"));
+      pane.activateItem.mock.mockImplementation(() => order.push("pane"));
       model.pane = pane;
       model.element = element;
-      element.focusTerminal.and.callFake(() => order.push("terminal"));
+      element.focusTerminal.mock.mockImplementation(() => order.push("terminal"));
 
       await model.focusTerminal();
 
-      expect(order).toEqual(["pane", "terminal"]);
+      assert.deepEqual(order, ["pane", "terminal"]);
     });
 
     it("calls through to the element", () => {
       model.element = element;
       model.focusTerminal();
-      expect(model.element.focusTerminal).toHaveBeenCalled();
+      assert.ok(model.element.focusTerminal.mock.callCount() > 0);
     });
 
-    it("emits no file-state change", () => {
+    it("emits no file-state change", (t) => {
       model.element = element;
-      spyOn(model.emitter, "emit");
+      t.mock.method(model.emitter, "emit", () => {});
       model.focusTerminal();
-      expect(
-        model.emitter.emit.calls.all().filter((call) => call.args[0] === "did-change-file-state")
-          .length,
-      ).toBe(0);
+      assert.ok(
+        model.emitter.emit.mock.calls.filter(
+          (call) => call.arguments[0] === "did-change-file-state",
+        ).length === 0,
+      );
     });
 
     it("activates the pane item", () => {
       model.element = element;
       model.pane = pane;
       model.focusTerminal();
-      expect(model.pane.activateItem).toHaveBeenCalledWith(model);
+      assert.ok(
+        model.pane.activateItem.mock.calls.some((call) =>
+          isDeepStrictEqual(call.arguments, [model]),
+        ),
+      );
     });
 
     it('passes along the "double" parameter', () => {
       model.element = element;
       model.focusTerminal(true);
-      expect(model.element.focusTerminal).toHaveBeenCalledWith(true);
+      assert.ok(
+        model.element.focusTerminal.mock.calls.some((call) =>
+          isDeepStrictEqual(call.arguments, [true]),
+        ),
+      );
     });
   });
 
@@ -401,20 +442,20 @@ describe("TerminalModel", () => {
     it("destroys the model", () => {
       model.pane = pane;
       model.exit();
-      expect(model.pane.destroyItem.calls.argsFor(0)).toEqual([model, true]);
+      assert.deepEqual(model.pane.destroyItem.mock.calls[0].arguments, [model, true]);
     });
   });
 
   describe("restartPtyProcess()", () => {
     it("is a no-op with no element set", () => {
       model.restartPtyProcess();
-      expect(element.restartPtyProcess).not.toHaveBeenCalled();
+      assert.equal(element.restartPtyProcess.mock.callCount(), 0);
     });
 
     it("works with an element set", () => {
       model.element = element;
       model.restartPtyProcess();
-      expect(element.restartPtyProcess).toHaveBeenCalled();
+      assert.ok(element.restartPtyProcess.mock.callCount() > 0);
     });
   });
 
@@ -422,7 +463,7 @@ describe("TerminalModel", () => {
     it("gets text from the terminal", () => {
       model.element = element;
       model.getSelection();
-      expect(model.element.terminal.getSelection).toHaveBeenCalled();
+      assert.ok(model.element.terminal.getSelection.mock.callCount() > 0);
     });
   });
 
@@ -431,8 +472,8 @@ describe("TerminalModel", () => {
       model.element = element;
       let expectedText = "some text";
       model.run(expectedText);
-      let args = model.element.pty.write.calls.argsFor(0);
-      expect(args).toEqual([expectedText + (process.platform === "win32" ? "\r" : "\n")]);
+      let args = model.element.pty.write.mock.calls[0].arguments;
+      assert.deepEqual(args, [expectedText + (process.platform === "win32" ? "\r" : "\n")]);
     });
   });
 
@@ -441,8 +482,8 @@ describe("TerminalModel", () => {
       model.element = element;
       let expectedText = "some text";
       model.paste(expectedText);
-      let args = model.element.pty.write.calls.argsFor(0);
-      expect(args).toEqual([expectedText]);
+      let args = model.element.pty.write.mock.calls[0].arguments;
+      assert.deepEqual(args, [expectedText]);
     });
   });
 
@@ -460,12 +501,12 @@ describe("TerminalModel", () => {
       activePane.addItem(model2);
       model2.moveToPane(activePane);
 
-      expect(model1.activeIndex).toBe(0);
-      expect(model2.activeIndex).toBe(1);
+      assert.ok(model1.activeIndex === 0);
+      assert.equal(model2.activeIndex, 1);
 
       model2.setActive();
-      expect(model1.activeIndex).toBe(1);
-      expect(model2.activeIndex).toBe(0);
+      assert.equal(model1.activeIndex, 1);
+      assert.ok(model2.activeIndex === 0);
     });
   });
 
@@ -473,7 +514,7 @@ describe("TerminalModel", () => {
     it("opens the same view's tab in the center and separates it in every dock", () => {
       const view = document.createElement("div");
       model.setElement(view);
-      expect(view.classList.contains("tab-content-separated")).toBe(false);
+      assert.equal(view.classList.contains("tab-content-separated"), false);
 
       const containers = [
         lumine.workspace.getBottomDock(),
@@ -482,12 +523,12 @@ describe("TerminalModel", () => {
       ];
       for (const dock of containers) {
         model.moveToPane(dock.getActivePane());
-        expect(model.getElement()).toBe(view);
-        expect(view.classList.contains("tab-content-separated")).toBe(true);
+        assert.equal(model.getElement(), view);
+        assert.equal(view.classList.contains("tab-content-separated"), true);
 
         model.moveToPane(lumine.workspace.getCenter().getActivePane());
-        expect(model.getElement()).toBe(view);
-        expect(view.classList.contains("tab-content-separated")).toBe(false);
+        assert.equal(model.getElement(), view);
+        assert.equal(view.classList.contains("tab-content-separated"), false);
       }
     });
 
@@ -502,46 +543,46 @@ describe("TerminalModel", () => {
         model.moveToPane(container.getActivePane());
         const view = document.createElement("div");
         model.setElement(view);
-        expect(view.classList.contains("tab-content-separated")).toBe(separated);
+        assert.equal(view.classList.contains("tab-content-separated"), separated);
       }
     });
 
     it("(mock)", async () => {
       const expected = { getContainer: () => ({ getLocation: () => {} }) };
       model.moveToPane(expected);
-      expect(model.pane).toBe(expected);
-      expect(model.dock).toBe(undefined);
+      assert.equal(model.pane, expected);
+      assert.equal(model.dock, undefined);
     });
 
     it("(center)", async () => {
       const activePane = lumine.workspace.getCenter().getActivePane();
       model.moveToPane(activePane);
-      expect(model.pane).toBe(activePane);
-      expect(model.dock).toBe(undefined);
+      assert.equal(model.pane, activePane);
+      assert.equal(model.dock, undefined);
     });
 
     it("(left)", async () => {
       const dock = lumine.workspace.getLeftDock();
       const activePane = dock.getActivePane();
       model.moveToPane(activePane);
-      expect(model.pane).toBe(activePane);
-      expect(model.dock).toBe(dock);
+      assert.equal(model.pane, activePane);
+      assert.equal(model.dock, dock);
     });
 
     it("(right)", async () => {
       const dock = lumine.workspace.getRightDock();
       const activePane = dock.getActivePane();
       model.moveToPane(activePane);
-      expect(model.pane).toBe(activePane);
-      expect(model.dock).toBe(dock);
+      assert.equal(model.pane, activePane);
+      assert.equal(model.dock, dock);
     });
 
     it("(bottom)", async () => {
       const dock = lumine.workspace.getBottomDock();
       const activePane = dock.getActivePane();
       model.moveToPane(activePane);
-      expect(model.pane).toBe(activePane);
-      expect(model.dock).toBe(dock);
+      assert.equal(model.pane, activePane);
+      assert.equal(model.dock, dock);
     });
   });
 
@@ -549,9 +590,9 @@ describe("TerminalModel", () => {
     it("works within a pane", () => {
       let activePane = lumine.workspace.getCenter().getActivePane();
       model.moveToPane(activePane);
-      expect(model.isVisible()).toBe(false);
+      assert.equal(model.isVisible(), false);
       activePane.setActiveItem(model);
-      expect(model.isVisible()).toBe(true);
+      assert.equal(model.isVisible(), true);
     });
 
     it("works within a dock", () => {
@@ -559,9 +600,9 @@ describe("TerminalModel", () => {
       let activePane = dock.getActivePane();
       model.moveToPane(activePane);
       activePane.setActiveItem(model);
-      expect(model.isVisible()).toBe(false);
+      assert.equal(model.isVisible(), false);
       dock.show();
-      expect(model.isVisible()).toBe(true);
+      assert.equal(model.isVisible(), true);
     });
   });
 
@@ -570,40 +611,40 @@ describe("TerminalModel", () => {
       lumine.config.set("terminal.behavior.activeTerminalLogic", "visible");
     });
 
-    it("works when the terminal is visible and active", () => {
+    it("works when the terminal is visible and active", (t) => {
       model.activeIndex = 0;
-      spyOn(model, "isVisible").and.returnValue(true);
-      expect(model.isActive()).toBe(true);
+      t.mock.method(model, "isVisible", () => true);
+      assert.equal(model.isActive(), true);
     });
 
-    it("works when the terminal is visible and not active", () => {
+    it("works when the terminal is visible and not active", (t) => {
       model.activeIndex = 1;
-      spyOn(model, "isVisible").and.returnValue(true);
-      expect(model.isActive()).toBe(false);
+      t.mock.method(model, "isVisible", () => true);
+      assert.equal(model.isActive(), false);
     });
 
-    it("works when the terminal is invisible and active", () => {
+    it("works when the terminal is invisible and active", (t) => {
       model.activeIndex = 0;
-      spyOn(model, "isVisible").and.returnValue(false);
-      expect(model.isActive()).toBe(false);
+      t.mock.method(model, "isVisible", () => false);
+      assert.equal(model.isActive(), false);
     });
 
-    it("works when the terminal is invisible and active (and we have opted into it via config)", () => {
+    it("works when the terminal is invisible and active (and we have opted into it via config)", (t) => {
       lumine.config.set("terminal.behavior.activeTerminalLogic", "all");
       model.activeIndex = 0;
-      spyOn(model, "isVisible").and.returnValue(false);
-      expect(model.isActive()).toBe(true);
+      t.mock.method(model, "isVisible", () => false);
+      assert.equal(model.isActive(), true);
     });
   });
 
   describe("TerminalModel.is()", () => {
     it("works when the item is a terminal model", () => {
-      expect(TerminalModel.is(model)).toBe(true);
+      assert.equal(TerminalModel.is(model), true);
     });
 
     it("works when the item is not a terminal model", () => {
       let item = document.createElement("div");
-      expect(TerminalModel.is(item)).toBe(false);
+      assert.equal(TerminalModel.is(item), false);
     });
   });
 
@@ -630,26 +671,26 @@ describe("TerminalModel", () => {
     it("active first", () => {
       const terminals = createTerminals(2);
       TerminalModel.recalculateActive(new Set(terminals), terminals[1]);
-      expect(terminals[0].activeIndex).toBe(1);
-      expect(terminals[1].activeIndex).toBe(0);
+      assert.equal(terminals[0].activeIndex, 1);
+      assert.ok(terminals[1].activeIndex === 0);
     });
 
-    it("visible before hidden", () => {
+    it("visible before hidden", (t) => {
       const terminals = createTerminals(2);
-      spyOn(terminals[1], "isVisible").and.returnValue(true);
+      t.mock.method(terminals[1], "isVisible", () => true);
       TerminalModel.recalculateActive(new Set(terminals));
-      expect(terminals[0].activeIndex).toBe(1);
-      expect(terminals[1].activeIndex).toBe(0);
+      assert.equal(terminals[0].activeIndex, 1);
+      assert.ok(terminals[1].activeIndex === 0);
     });
 
-    it("activeTerminalLogic = 'all'", () => {
+    it("activeTerminalLogic = 'all'", (t) => {
       lumine.config.set("terminal.behavior.activeTerminalLogic", "all");
       const terminals = createTerminals(2);
-      spyOn(terminals[0], "isVisible").and.returnValue(false);
-      spyOn(terminals[1], "isVisible").and.returnValue(true);
+      t.mock.method(terminals[0], "isVisible", () => false);
+      t.mock.method(terminals[1], "isVisible", () => true);
       TerminalModel.recalculateActive(new Set(terminals));
-      expect(terminals[0].activeIndex).toBe(0);
-      expect(terminals[1].activeIndex).toBe(1);
+      assert.ok(terminals[0].activeIndex === 0);
+      assert.equal(terminals[1].activeIndex, 1);
     });
 
     it("lower active index first", () => {
@@ -657,17 +698,25 @@ describe("TerminalModel", () => {
       terminals[0].setIndex(1);
       terminals[1].setIndex(0);
       TerminalModel.recalculateActive(new Set(terminals));
-      expect(terminals[0].activeIndex).toBe(1);
-      expect(terminals[1].activeIndex).toBe(0);
+      assert.equal(terminals[0].activeIndex, 1);
+      assert.ok(terminals[1].activeIndex === 0);
     });
 
-    it("emits did-change-title", () => {
+    it("emits did-change-title", (t) => {
       const terminals = createTerminals(2);
-      spyOn(terminals[0].emitter, "emit");
-      spyOn(terminals[1].emitter, "emit");
+      t.mock.method(terminals[0].emitter, "emit", () => {});
+      t.mock.method(terminals[1].emitter, "emit", () => {});
       TerminalModel.recalculateActive(new Set(terminals));
-      expect(terminals[0].emitter.emit).toHaveBeenCalledWith("did-change-title", "title 0");
-      expect(terminals[1].emitter.emit).toHaveBeenCalledWith("did-change-title", "title 1");
+      assert.ok(
+        terminals[0].emitter.emit.mock.calls.some((call) =>
+          isDeepStrictEqual(call.arguments, ["did-change-title", "title 0"]),
+        ),
+      );
+      assert.ok(
+        terminals[1].emitter.emit.mock.calls.some((call) =>
+          isDeepStrictEqual(call.arguments, ["did-change-title", "title 1"]),
+        ),
+      );
     });
   });
 });

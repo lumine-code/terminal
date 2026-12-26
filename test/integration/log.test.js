@@ -1,6 +1,8 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 // The require cache hands this spec the same module instance the package
 // itself uses, so the module-level subscription state is the real one.
-const Logger = require("../lib/log");
+const Logger = require("../../lib/log");
 
 describe("Logger", () => {
   beforeEach(() => {
@@ -16,19 +18,19 @@ describe("Logger", () => {
   });
 
   describe("initialize()", () => {
-    it("subscribes only once however many times it is called", () => {
-      spyOn(lumine.config, "observe").and.callThrough();
+    it("subscribes only once however many times it is called", (t) => {
+      t.mock.method(lumine.config, "observe");
       Logger.initialize();
       Logger.initialize();
-      expect(lumine.config.observe.calls.count()).toBe(1);
+      assert.equal(lumine.config.observe.mock.callCount(), 1);
     });
 
-    it("subscribes again after destroy()", () => {
+    it("subscribes again after destroy()", (t) => {
       Logger.initialize();
       Logger.destroy();
-      spyOn(lumine.config, "observe").and.callThrough();
+      t.mock.method(lumine.config, "observe");
       Logger.initialize();
-      expect(lumine.config.observe.calls.count()).toBe(1);
+      assert.equal(lumine.config.observe.mock.callCount(), 1);
     });
   });
 });

@@ -1,8 +1,9 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("terminal commands across DOM realms", () => {
   let main, extra;
   beforeEach(async () => {
-    jasmine.useRealClock();
-    jasmine.attachToDOM(lumine.workspace.getElement());
+    globalThis.attachToDOM(lumine.workspace.getElement());
     main = (await lumine.packages.activatePackage("terminal")).mainModule;
     extra = await lumine.workspace.openEditorWindow({ show: false });
   });
@@ -14,11 +15,11 @@ describe("terminal commands across DOM realms", () => {
     const terminal = extra.getDocument().createElement("terminal-view");
     const target = extra.getDocument().createElement("button");
     terminal.appendChild(target);
-    expect(main.inferTerminalElement({ target })).toBe(terminal);
+    assert.equal(main.inferTerminalElement({ target }), terminal);
     const input = extra.getDocument().createElement("input");
-    expect(main.describeFocus(input)).toEqual({ type: "element", element: input });
+    assert.deepEqual(main.describeFocus(input), { type: "element", element: input });
   });
-  it("uses the clicked item from the auxiliary window for the terminal directory", async () => {
+  it("uses the clicked item from the auxiliary window for the terminal directory", async (t) => {
     const workspace = lumine.workspace;
     const pane = extra.getEditorContainer().getActivePane();
     const item = await workspace.open(__filename, { pane, opener: "text-editor" });
@@ -27,23 +28,23 @@ describe("terminal commands across DOM realms", () => {
     const target = control.appendChild(extra.getDocument().createElement("span"));
     pane.getElement().appendChild(control);
     const registration = workspace.addPaneItemTarget(control, item);
-    const open = spyOn(main, "openNewTerminal");
+    const open = t.mock.method(main, "openNewTerminal", () => {});
     try {
       await lumine.commands.dispatch(target, "terminal:open");
 
-      expect(pane.getActiveItem()).toBe(activeItem);
-      expect(open).toHaveBeenCalledTimes(1);
-      expect(open.calls.argsFor(0)[0]?.cwd).toBe(item.getPath());
+      assert.equal(pane.getActiveItem(), activeItem);
+      assert.equal(open.mock.callCount(), 1);
+      assert.equal(open.mock.calls[0].arguments[0]?.cwd, item.getPath());
     } finally {
       registration.dispose();
       control.remove();
     }
   });
-  it("passes the pane in the terminal's auxiliary window to Launcher", async () => {
+  it("passes the pane in the terminal's auxiliary window to Launcher", async (t) => {
     const pane = extra.getEditorContainer().getActivePane();
-    const { TerminalElement } = require("../lib/element");
+    const { TerminalElement } = require("../../lib/element");
     const terminal = TerminalElement.create();
-    const open = jasmine.createSpy("Launcher open").and.resolveTo();
+    const open = t.mock.fn(async () => {});
     const provider = lumine.packages.serviceHub.provide("launcher", "1.0.0", {
       open,
       create: async () => {},
@@ -54,30 +55,33 @@ describe("terminal commands across DOM realms", () => {
 
       await terminal.activateLocalPathLink({ altKey: true, button: 0 }, path);
 
-      expect(open).toHaveBeenCalledOnceWith({ path, pane });
+      assert.deepEqual(
+        open.mock.calls.map((call) => call.arguments),
+        [[{ path, pane }]],
+      );
     } finally {
       terminal.remove();
       provider.dispose();
     }
   });
-  it("restores the command window's focus after another window updates global history", () => {
+  it("restores the command window's focus after another window updates global history", (t) => {
     const local = extra.getDocument().createElement("input");
     const other = document.createElement("input");
     extra.getElement().appendChild(local);
     lumine.workspace.getElement().appendChild(other);
     local.focus();
     local.dispatchEvent(new (extra.getDOMWindow().FocusEvent)("focusin", { bubbles: true }));
-    expect(extra.getDocument().activeElement).toBe(local);
-    expect(main.previousFocusByDocument.get(extra.getDocument())).toEqual({
+    assert.equal(extra.getDocument().activeElement, local);
+    assert.deepEqual(main.previousFocusByDocument.get(extra.getDocument()), {
       type: "element",
       element: local,
     });
     other.focus();
-    const restore = spyOn(local, "focus").and.callThrough();
-    const steal = spyOn(other, "focus").and.callThrough();
-    expect(main.unfocus({ target: extra.getElement() })).toBeTrue();
-    expect(restore).toHaveBeenCalled();
-    expect(steal).not.toHaveBeenCalled();
+    const restore = t.mock.method(local, "focus");
+    const steal = t.mock.method(other, "focus");
+    assert.equal(main.unfocus({ target: extra.getElement() }), true);
+    assert.ok(restore.mock.callCount() > 0);
+    assert.equal(steal.mock.callCount(), 0);
     other.remove();
   });
 });

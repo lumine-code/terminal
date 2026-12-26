@@ -1,12 +1,14 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { Terminal } = require("@xterm/xterm");
-const { bindTerminalScrollbar } = require("../lib/scrollbar-binding");
-const { bindTerminalWindow } = require("../lib/window-binding");
+const { bindTerminalScrollbar } = require("../../lib/scrollbar-binding");
+const { bindTerminalWindow } = require("../../lib/window-binding");
 
 describe("Terminal renderer scrollbar ownership", () => {
   let terminal, host, binding, styles, frame;
-  const css = fs.readFileSync(path.join(__dirname, "../styles/xterm.css"), "utf8");
+  const css = fs.readFileSync(path.join(__dirname, "../../spec", "../styles/xterm.css"), "utf8");
   const renderer = () => terminal._core._viewport._scrollableElement;
   const write = (text) => new Promise((resolve) => terminal.write(text, resolve));
   const waitForNeeded = (needed) =>
@@ -15,11 +17,10 @@ describe("Terminal renderer scrollbar ownership", () => {
     });
 
   beforeEach(() => {
-    jasmine.useRealClock();
     styles = lumine.styles.addStyleSheet(css, { priority: 2000 });
     host = document.createElement("div");
     host.style.cssText = "position:absolute;left:-10000px;top:0;width:400px;height:200px";
-    jasmine.attachToDOM(host);
+    globalThis.attachToDOM(host);
     terminal = new Terminal({ rows: 8, cols: 40 });
     terminal.open(host);
     binding = bindTerminalScrollbar(terminal, host);
@@ -37,40 +38,43 @@ describe("Terminal renderer scrollbar ownership", () => {
   it("keeps frozen presence until the resize settle window ends", async () => {
     await write("scrollback\r\n".repeat(30));
     await waitForNeeded(true);
-    expect(host.classList.contains("terminal--scrollbar-scrollable")).toBeTrue();
+    assert.equal(host.classList.contains("terminal--scrollbar-scrollable"), true);
     host.classList.add("terminal--resize-settling");
     terminal.clear();
     await waitForNeeded(false);
-    expect(binding.canScroll).toBeFalse();
-    expect(host.classList.contains("terminal--scrollbar-scrollable")).toBeTrue();
+    assert.equal(binding.canScroll, false);
+    assert.equal(host.classList.contains("terminal--scrollbar-scrollable"), true);
     host.classList.remove("terminal--resize-settling");
     binding.refresh();
-    expect(host.classList.contains("terminal--scrollbar-scrollable")).toBeFalse();
+    assert.equal(host.classList.contains("terminal--scrollbar-scrollable"), false);
   });
 
-  it("retires overflow callbacks and the presentation class on disposal", async () => {
+  it("retires overflow callbacks and the presentation class on disposal", async (t) => {
     binding.dispose();
-    const changes = jasmine.createSpy("overflow changes");
+    const changes = t.mock.fn();
     binding = bindTerminalScrollbar(terminal, host, changes);
     await write("scrollback\r\n".repeat(30));
     await waitForNeeded(true);
-    expect(changes).toHaveBeenCalledOnceWith(true);
+    assert.deepEqual(
+      changes.mock.calls.map((call) => call.arguments),
+      [[true]],
+    );
     binding.dispose();
-    expect(host.classList.contains("terminal--scrollbar-scrollable")).toBeFalse();
+    assert.equal(host.classList.contains("terminal--scrollbar-scrollable"), false);
     terminal.clear();
     await waitForNeeded(false);
     binding.refresh();
-    expect(changes).toHaveBeenCalledTimes(1);
-    expect(binding.canScroll).toBeFalse();
+    assert.equal(changes.mock.callCount(), 1);
+    assert.equal(binding.canScroll, false);
   });
 
-  it("rebinds actual renderer state after adoption without reviving its hide timer", async () => {
+  it("rebinds actual renderer state after adoption without reviving its hide timer", async (t) => {
     await write("scrollback\r\n".repeat(30));
     await waitForNeeded(true);
     const scrollable = renderer();
     frame = document.createElement("iframe");
     frame.style.cssText = "position:absolute;left:-10000px;top:0;width:500px;height:300px";
-    jasmine.attachToDOM(frame);
+    globalThis.attachToDOM(frame);
     const targetDocument = frame.contentDocument;
     const style = targetDocument.createElement("style");
     style.textContent = css;
@@ -80,13 +84,13 @@ describe("Terminal renderer scrollbar ownership", () => {
     bindTerminalWindow(terminal, host);
     binding.dispose();
     binding = bindTerminalScrollbar(terminal, host);
-    expect(renderer()).toBe(scrollable);
-    expect(scrollable._revealOnScroll).toBeFalse();
-    const hide = spyOn(scrollable._hideTimeout, "cancelAndSet").and.callThrough();
+    assert.equal(renderer(), scrollable);
+    assert.equal(scrollable._revealOnScroll, false);
+    const hide = t.mock.method(scrollable._hideTimeout, "cancelAndSet");
     terminal.scrollToTop();
     terminal.clear();
     await waitForNeeded(false);
-    expect(host.classList.contains("terminal--scrollbar-scrollable")).toBeFalse();
-    expect(hide).not.toHaveBeenCalled();
+    assert.equal(host.classList.contains("terminal--scrollbar-scrollable"), false);
+    assert.equal(hide.mock.callCount(), 0);
   });
 });

@@ -1,4 +1,7 @@
-const { createXtermRuntimeLoader } = require("../lib/xterm-runtime");
+const { describe, it } = require("node:test");
+const assert = require("node:assert/strict");
+const { isDeepStrictEqual } = require("node:util");
+const { createXtermRuntimeLoader } = require("../../lib/xterm-runtime");
 
 describe("Terminal native xterm runtime loader", () => {
   const constructors = {
@@ -15,20 +18,20 @@ describe("Terminal native xterm runtime loader", () => {
     return specifier === "@xterm/addon-fit" ? constructors : { default: constructors };
   }
 
-  it("shares pending imports and resolved constructors across terminal callers", async () => {
+  it("shares pending imports and resolved constructors across terminal callers", async (t) => {
     let release;
     const gate = new Promise((resolve) => (release = resolve));
-    const importer = jasmine.createSpy("native importer").and.callFake(async (specifier) => {
+    const importer = t.mock.fn(async (specifier) => {
       await gate;
       return moduleFor(specifier);
     });
     const load = createXtermRuntimeLoader(importer);
     const first = load();
-    expect(load()).toBe(first);
+    assert.equal(load(), first);
     release();
-    expect(await first).toEqual(constructors);
-    expect(await load()).toBe(await first);
-    expect(importer.calls.count()).toBe(7);
+    assert.deepEqual(await first, constructors);
+    assert.equal(await load(), await first);
+    assert.equal(importer.mock.callCount(), 7);
   });
 
   it("retries a rejected module load instead of retaining the failed promise", async () => {
@@ -38,8 +41,14 @@ describe("Terminal native xterm runtime loader", () => {
       if (fail) throw failure;
       return moduleFor(specifier);
     });
-    await expectAsync(load()).toBeRejectedWith(failure);
+    await assert.rejects(
+      load(),
+      (
+        (expected) => (error) =>
+          isDeepStrictEqual(error, expected)
+      )(failure),
+    );
     fail = false;
-    expect(await load()).toEqual(constructors);
+    assert.deepEqual(await load(), constructors);
   });
 });

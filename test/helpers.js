@@ -1,3 +1,4 @@
+const { mock } = require("node:test");
 const path = require("path");
 const { EventEmitter } = require("node:events");
 const rendererPtyModules = new WeakMap();
@@ -31,8 +32,8 @@ function createMockWorkerProcess() {
   const worker = new EventEmitter();
   worker.stdin = new EventEmitter();
   worker.stdin.writable = true;
-  worker.stdin.write = jasmine.createSpy("write");
-  worker.stdin.end = jasmine.createSpy("end").and.callFake(() => {
+  worker.stdin.write = mock.fn();
+  worker.stdin.end = mock.fn(() => {
     worker.stdin.writable = false;
   });
   worker.stdout = new EventEmitter();
@@ -47,7 +48,7 @@ function createMockWorkerProcess() {
     worker.exitCode = code;
     worker.signalCode = signal;
   });
-  worker.kill = jasmine.createSpy("kill").and.callFake((signal = "SIGTERM") => {
+  worker.kill = mock.fn((signal = "SIGTERM") => {
     return worker.emit("exit", null, signal);
   });
   // Settle the host's boot deadline once it has attached its stdout listener.
@@ -60,14 +61,14 @@ function createMockWorkerProcess() {
 // against a fake process, and the readiness promises resolve immediately. Any
 // host left over from an earlier spec is released first, so each spec observes
 // its own.
-function stubPty() {
+function stubPty(tracker) {
   const Element = customElements.get("terminal-view");
   const { Pty, PtyHost } = rendererPtyModules.get(Element) || require("../lib/pty");
   PtyHost.releaseShared();
-  spyOn(PtyHost.prototype, "spawn").and.callFake(createMockWorkerProcess);
-  spyOn(PtyHost.prototype, "whenBooted").and.returnValue(Promise.resolve());
-  spyOn(Pty.prototype, "ready").and.returnValue(Promise.resolve());
-  spyOn(Pty.prototype, "kill").and.returnValue(undefined);
+  tracker.method(PtyHost.prototype, "spawn", createMockWorkerProcess);
+  tracker.method(PtyHost.prototype, "whenBooted", async () => {});
+  tracker.method(Pty.prototype, "ready", async () => {});
+  tracker.method(Pty.prototype, "kill", () => {});
 }
 
 module.exports = {

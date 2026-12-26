@@ -1,3 +1,6 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
+const { isDeepStrictEqual } = require("node:util");
 const path = require("node:path");
 
 describe("Terminal service payload ownership", () => {
@@ -7,10 +10,10 @@ describe("Terminal service payload ownership", () => {
     ["open-external", "1.0.0", "consumeOpenExternal", "getOpenExternal"],
     ["mcp.bridge", "1.1.0", "consumeMcpBridge", "getMcpBridge"],
   ];
-  beforeEach(async () => {
+  beforeEach(async (t) => {
     for (const name of ["openPath", "openExternal", "openApplication", "showItemInFolder"])
-      spyOn(lumine.shell, name).and.resolveTo();
-    spyOn(lumine.application, "openWindow").and.resolveTo();
+      t.mock.method(lumine.shell, name, async () => {});
+    t.mock.method(lumine.application, "openWindow", async () => {});
     const pack = await lumine.packages.activatePackage("terminal");
     main = pack.mainModule;
     state = require(path.join(pack.path, "lib", "runtime-state"));
@@ -31,7 +34,7 @@ describe("Terminal service payload ownership", () => {
       leases.push(hub.provide(service, version, payload));
       consumers.push(hub.consume(service, `^${version}`, (value) => main[method](value)));
       first.dispose();
-      expect(state[getter]()).toBe(payload);
+      assert.equal(state[getter](), payload);
     });
     it(`restores the latest surviving ${service} edge in actual A-B-A order`, () => {
       consumers.push(hub.consume(service, `^${version}`, (payload) => main[method](payload)));
@@ -41,7 +44,7 @@ describe("Terminal service payload ownership", () => {
       const newest = hub.provide(service, version, a);
       leases.push(newest);
       newest.dispose();
-      expect(state[getter]()).toBe(b);
+      assert.equal(state[getter](), b);
     });
     it(`retires a manual ${service} lease through the actual Package lifetime`, async () => {
       const payload = {};
@@ -52,23 +55,27 @@ describe("Terminal service payload ownership", () => {
       state = require(path.join(pack.path, "lib", "runtime-state"));
       leases.push(main[method](payload));
       old.dispose();
-      expect(state[getter]()).toBe(payload);
+      assert.equal(state[getter](), payload);
     });
   }
-  it("declines a retained actual terminal facade after Package retirement", async () => {
+  it("declines a retained actual terminal facade after Package retirement", async (t) => {
     const facade = main.provideTerminal();
     await lumine.packages.deactivatePackage("terminal");
-    const run = spyOn(main, "runCommands").and.resolveTo();
-    const open = spyOn(main, "openTerminal").and.resolveTo();
+    const run = t.mock.method(main, "runCommands", async () => {});
+    const open = t.mock.method(main, "openTerminal", async () => {});
     await facade.run("owned-command-never-spawned");
     await facade.open();
-    expect(run).not.toHaveBeenCalled();
-    expect(open).not.toHaveBeenCalled();
+    assert.equal(run.mock.callCount(), 0);
+    assert.equal(open.mock.callCount(), 0);
   });
-  it("keeps current facade delegation available", async () => {
-    const run = spyOn(main, "runCommands").and.resolveTo();
+  it("keeps current facade delegation available", async (t) => {
+    const run = t.mock.method(main, "runCommands", async () => {});
     const facade = main.provideTerminal();
     await facade.run("owned-command-never-spawned");
-    expect(run).toHaveBeenCalledWith("owned-command-never-spawned");
+    assert.ok(
+      run.mock.calls.some((call) =>
+        isDeepStrictEqual(call.arguments, ["owned-command-never-spawned"]),
+      ),
+    );
   });
 });

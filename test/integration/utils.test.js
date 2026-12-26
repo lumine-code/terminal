@@ -1,10 +1,10 @@
-const { coalesce } = require("../lib/utils");
+const { describe, beforeEach, it } = require("node:test");
+const assert = require("node:assert/strict");
+const { coalesce } = require("../../lib/utils");
 
 describe("utils", () => {
   describe("coalesce()", () => {
-    beforeEach(() => {
-      jasmine.useRealClock();
-    });
+    beforeEach(() => {});
 
     it("collapses a burst into a single call", async () => {
       let calls = 0;
@@ -13,10 +13,10 @@ describe("utils", () => {
       coalesced();
       coalesced();
       coalesced();
-      expect(calls).toBe(0);
+      assert.ok(calls === 0);
 
       await null;
-      expect(calls).toBe(1);
+      assert.equal(calls, 1);
     });
 
     it("runs before the next task, so DOM writes make the same frame", async () => {
@@ -30,7 +30,7 @@ describe("utils", () => {
       coalesced();
 
       await new Promise((resolve) => setTimeout(resolve, 10));
-      expect(order).toEqual(["coalesced", "task"]);
+      assert.deepEqual(order, ["coalesced", "task"]);
     });
 
     it("re-arms after running", async () => {
@@ -41,7 +41,7 @@ describe("utils", () => {
       await null;
       coalesced();
       await null;
-      expect(calls).toBe(2);
+      assert.equal(calls, 2);
     });
 
     it("passes through the arguments of the first call in a burst", async () => {
@@ -52,7 +52,7 @@ describe("utils", () => {
       coalesced("b", 2);
 
       await null;
-      expect(seen).toEqual(["a", 1]);
+      assert.deepEqual(seen, ["a", 1]);
     });
   });
 });

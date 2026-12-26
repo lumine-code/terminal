@@ -1,15 +1,16 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
+const { isDeepStrictEqual } = require("node:util");
 const os = require("os");
 const path = require("path");
 const fs = require("node:fs");
 const { pathToFileURL } = require("url");
 
 const { Terminal } = require("@xterm/xterm");
-const { LocalPathLinkProvider } = require("../lib/link-detection/provider");
-const pathParsing = require("../lib/link-detection/path-parsing");
+const { LocalPathLinkProvider } = require("../../lib/link-detection/provider");
+const pathParsing = require("../../lib/link-detection/path-parsing");
 
-// xterm.js defers flushing its write buffer via a real timer, so this only
-// resolves once Jasmine's clock is real (see `jasmine.useRealClock()` below)
-// — with the mocked clock, this simply never fires and the spec times out.
+// xterm flushes its write buffer asynchronously.
 async function write(terminal, data) {
   return new Promise((resolve) => terminal.write(data, resolve));
 }
@@ -22,7 +23,6 @@ describe("LocalPathLinkProvider", () => {
   let terminal, fixtureDir, filePath, dirPath, spacedFilePath;
 
   beforeEach(async () => {
-    jasmine.useRealClock();
     terminal = new Terminal({ allowProposedApi: true, cols: 200 });
 
     fixtureDir = await fs.promises.mkdtemp(
@@ -49,29 +49,39 @@ describe("LocalPathLinkProvider", () => {
     );
     await write(terminal, filePath);
     let links = await provideLinks(provider, 1);
-    expect(links.length).toBe(1);
-    expect(links[0].text).toBe(filePath);
+    assert.equal(links.length, 1);
+    assert.equal(links[0].text, filePath);
   });
 
-  it("resolves an absolute path to an existing directory", async () => {
-    let activate = jasmine.createSpy("activate");
+  it("resolves an absolute path to an existing directory", async (testContext) => {
+    let activate = testContext.mock.fn();
     let provider = new LocalPathLinkProvider(terminal, () => undefined, activate);
     await write(terminal, dirPath);
     let links = await provideLinks(provider, 1);
-    expect(links.length).toBe(1);
+    assert.equal(links.length, 1);
     links[0].activate({}, links[0].text);
-    expect(activate).toHaveBeenCalledWith({}, dirPath, undefined, undefined);
+    assert.ok(
+      ((calls, expected) => calls.some((call) => isDeepStrictEqual(call.arguments, expected)))(
+        activate.mock.calls,
+        [{}, dirPath, undefined, undefined],
+      ),
+    );
   });
 
-  it("keeps a symlinked path as the activation target", async () => {
+  it("keeps a symlinked path as the activation target", async (testContext) => {
     let linkPath = path.join(fixtureDir, "linked-dir");
     await fs.promises.symlink(dirPath, linkPath, process.platform === "win32" ? "junction" : "dir");
-    let activate = jasmine.createSpy("activate");
+    let activate = testContext.mock.fn();
     let provider = new LocalPathLinkProvider(terminal, () => undefined, activate);
     await write(terminal, linkPath);
     let links = await provideLinks(provider, 1);
     links[0].activate({}, links[0].text);
-    expect(activate).toHaveBeenCalledWith({}, linkPath, undefined, undefined);
+    assert.ok(
+      ((calls, expected) => calls.some((call) => isDeepStrictEqual(call.arguments, expected)))(
+        activate.mock.calls,
+        [{}, linkPath, undefined, undefined],
+      ),
+    );
   });
 
   it("does not resolve a path that does not exist", async () => {
@@ -82,7 +92,7 @@ describe("LocalPathLinkProvider", () => {
     );
     await write(terminal, path.join(fixtureDir, "nope.txt"));
     let links = await provideLinks(provider, 1);
-    expect(links).toBeUndefined();
+    assert.equal(links, undefined);
   });
 
   it("resolves a relative path against the provided cwd", async () => {
@@ -97,23 +107,24 @@ describe("LocalPathLinkProvider", () => {
     );
     await write(terminal, "edit ./notes.txt now");
     let links = await provideLinks(provider, 1);
-    expect(links.length).toBe(1);
-    expect(links[0].text).toBe("./notes.txt");
+    assert.equal(links.length, 1);
+    assert.equal(links[0].text, "./notes.txt");
   });
 
-  it("resolves a file URI and a tilde-relative path", async () => {
+  it("resolves a file URI and a tilde-relative path", async (testContext) => {
     let provider = new LocalPathLinkProvider(
       terminal,
       () => undefined,
       () => {},
     );
     await write(terminal, pathToFileURL(filePath).href);
-    expect((await provideLinks(provider, 1)).length).toBe(1);
+    assert.equal((await provideLinks(provider, 1)).length, 1);
 
     terminal.reset();
-    spyOn(os, "homedir").and.returnValue(fixtureDir);
+    const homedirResult = fixtureDir;
+    testContext.mock.method(os, "homedir", () => homedirResult);
     await write(terminal, "~/notes.txt");
-    expect((await provideLinks(provider, 1)).length).toBe(1);
+    assert.equal((await provideLinks(provider, 1)).length, 1);
   });
 
   it("does not resolve a relative path when no cwd is known and the file is not in the process cwd", async () => {
@@ -124,7 +135,7 @@ describe("LocalPathLinkProvider", () => {
     );
     await write(terminal, "edit ./notes.txt now");
     let links = await provideLinks(provider, 1);
-    expect(links).toBeUndefined();
+    assert.equal(links, undefined);
   });
 
   it("strips a :line:col suffix and still resolves the underlying file", async () => {
@@ -135,22 +146,26 @@ describe("LocalPathLinkProvider", () => {
     );
     await write(terminal, `Error at ${filePath}:1:1 during build`);
     let links = await provideLinks(provider, 1);
-    expect(links.length).toBe(1);
-    expect(links[0].text).toBe(`${filePath}:1:1`);
+    assert.equal(links.length, 1);
+    assert.equal(links[0].text, `${filePath}:1:1`);
   });
 
-  it("passes the parsed line and column through to activate", async () => {
-    let activate = jasmine.createSpy("activate");
+  it("passes the parsed line and column through to activate", async (testContext) => {
+    let activate = testContext.mock.fn();
     let provider = new LocalPathLinkProvider(terminal, () => undefined, activate);
     await write(terminal, `Error at ${filePath}:12:34 during build`);
     let links = await provideLinks(provider, 1);
     let event = {};
     links[0].activate(event, links[0].text);
-    expect(activate).toHaveBeenCalledWith(event, filePath, 12, 34);
+    assert.ok(
+      activate.mock.calls.some((call) =>
+        isDeepStrictEqual(call.arguments, [event, filePath, 12, 34]),
+      ),
+    );
   });
 
-  it("preserves a leading path's complete location before trailing prose", async () => {
-    const activate = jasmine.createSpy("activate");
+  it("preserves a leading path's complete location before trailing prose", async (testContext) => {
+    const activate = testContext.mock.fn();
     const provider = new LocalPathLinkProvider(terminal, () => undefined, activate);
     await write(terminal, `${filePath}:12:34  ordinary text`);
     const links = await provideLinks(provider, 1);
@@ -158,18 +173,25 @@ describe("LocalPathLinkProvider", () => {
 
     links[0].activate(event, links[0].text);
 
-    expect(links[0].text).toBe(`${filePath}:12:34`);
-    expect(activate).toHaveBeenCalledOnceWith(event, filePath, 12, 34);
+    assert.equal(links[0].text, `${filePath}:12:34`);
+    assert.deepEqual(
+      activate.mock.calls.map((call) => call.arguments),
+      [[event, filePath, 12, 34]],
+    );
   });
 
-  it("activates a resolved file link with its absolute path", async () => {
-    let activate = jasmine.createSpy("activate");
+  it("activates a resolved file link with its absolute path", async (testContext) => {
+    let activate = testContext.mock.fn();
     let provider = new LocalPathLinkProvider(terminal, () => undefined, activate);
     await write(terminal, filePath);
     let links = await provideLinks(provider, 1);
     let event = {};
     links[0].activate(event, links[0].text);
-    expect(activate).toHaveBeenCalledWith(event, filePath, undefined, undefined);
+    assert.ok(
+      activate.mock.calls.some((call) =>
+        isDeepStrictEqual(call.arguments, [event, filePath, undefined, undefined]),
+      ),
+    );
   });
 
   it("falls back to the space-tolerant matchers for a spaced path with no other candidates", async () => {
@@ -180,8 +202,8 @@ describe("LocalPathLinkProvider", () => {
     );
     await write(terminal, spacedFilePath);
     let links = await provideLinks(provider, 1);
-    expect(links.length).toBe(1);
-    expect(links[0].text).toBe(spacedFilePath);
+    assert.equal(links.length, 1);
+    assert.equal(links[0].text, spacedFilePath);
   });
 
   it("prefers a full spaced diagnostic path over an existing shorter prefix", async () => {
@@ -195,8 +217,8 @@ describe("LocalPathLinkProvider", () => {
     );
     await write(terminal, `${diagnosticPath}:12:3: error`);
     let links = await provideLinks(provider, 1);
-    expect(links.length).toBe(1);
-    expect(links[0].text).toBe(`${diagnosticPath}:12:3`);
+    assert.equal(links.length, 1);
+    assert.equal(links[0].text, `${diagnosticPath}:12:3`);
   });
 
   it("resolves a spaced path:line:column suffix at end of line", async () => {
@@ -207,7 +229,7 @@ describe("LocalPathLinkProvider", () => {
     );
     await write(terminal, `${spacedFilePath}:12:3`);
     let links = await provideLinks(provider, 1);
-    expect(links[0].text).toBe(`${spacedFilePath}:12:3`);
+    assert.equal(links[0].text, `${spacedFilePath}:12:3`);
   });
 
   it("joins a path that wraps across buffer rows", async () => {
@@ -220,8 +242,8 @@ describe("LocalPathLinkProvider", () => {
     );
     await write(terminal, filePath);
     let links = await provideLinks(provider, 1);
-    expect(links.length).toBe(1);
-    expect(links[0].text).toBe(filePath);
+    assert.equal(links.length, 1);
+    assert.equal(links[0].text, filePath);
   });
 
   it("maps a link range after a wide character", async () => {
@@ -232,11 +254,11 @@ describe("LocalPathLinkProvider", () => {
     );
     await write(terminal, `界 ${filePath}`);
     let links = await provideLinks(provider, 1);
-    expect(links[0].range.start.x).toBe(4);
+    assert.equal(links[0].range.start.x, 4);
   });
 
-  it("caps filesystem validation work on a path-heavy line", async () => {
-    let stat = spyOn(fs, "stat").and.callThrough();
+  it("caps filesystem validation work on a path-heavy line", async (testContext) => {
+    let stat = testContext.mock.method(fs, "stat");
     let provider = new LocalPathLinkProvider(
       terminal,
       () => fixtureDir,
@@ -245,18 +267,20 @@ describe("LocalPathLinkProvider", () => {
     let candidates = Array.from({ length: 100 }, (_, index) => `./missing-${index}/file`).join(" ");
     await write(terminal, candidates);
     await provideLinks(provider, 1);
-    expect(stat.calls.count()).toBeLessThanOrEqual(50);
+    assert.ok(stat.mock.callCount() <= 50);
   });
 
-  it("returns no links when parsing fails unexpectedly", async () => {
-    spyOn(pathParsing, "detectLinks").and.throwError("parse failed");
+  it("returns no links when parsing fails unexpectedly", async (testContext) => {
+    testContext.mock.method(pathParsing, "detectLinks", () => {
+      throw new Error("parse failed");
+    });
     let provider = new LocalPathLinkProvider(
       terminal,
       () => fixtureDir,
       () => {},
     );
     await write(terminal, `Error at ${filePath} during build`);
-    expect(await provideLinks(provider, 1)).toBeUndefined();
+    assert.equal(await provideLinks(provider, 1), undefined);
   });
 
   it("returns undefined for a line with no path-like content", async () => {
@@ -267,6 +291,6 @@ describe("LocalPathLinkProvider", () => {
     );
     await write(terminal, "just some plain output");
     let links = await provideLinks(provider, 1);
-    expect(links).toBeUndefined();
+    assert.equal(links, undefined);
   });
 });

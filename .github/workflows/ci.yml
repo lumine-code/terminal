@@ -37,7 +37,7 @@ jobs:
         run: npm run format:check
 
   integration:
-    # Run the whole Jasmine spec suite inside a real Lumine build. The specs use
+    # Run the whole Node integration suite inside a real Lumine build. The specs use
     # the editor runtime (the workspace, config, xterm) and mock the PTY, so
     # run the same suite on each supported platform.
     name: Lumine integration specs on ${{ matrix.os }}
@@ -51,7 +51,6 @@ jobs:
       run:
         shell: bash
     env:
-      LUMINE_JASMINE_REPORTER: list
       LUMINE_DISABLE_SHELLING_OUT_FOR_ENVIRONMENT: "true"
       LUMINE_HOME: ${{ github.workspace }}/terminal-spec-home
       TEMP: ${{ github.workspace }}/terminal-spec-tmp
@@ -102,14 +101,14 @@ jobs:
       - name: Rebuild native modules for Electron
         working-directory: lumine
         run: npm run build
-      - name: Run the Jasmine spec suite
+      - name: Run the Node integration suite
         working-directory: lumine
         timeout-minutes: 20
         run: |
           if [[ "$RUNNER_OS" == "Linux" ]]; then
-            xvfb-run --auto-servernum npm start -- --test ../terminal/spec
+            xvfb-run --auto-servernum node script/test-renderer.js ../terminal/test/integration
           else
-            npm start -- --test ../terminal/spec
+            node script/test-renderer.js ../terminal/test/integration
           fi
 
   shell-integration:

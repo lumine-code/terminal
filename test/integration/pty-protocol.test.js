@@ -1,4 +1,6 @@
-const { parseMessages } = require("../lib/pty-protocol");
+const { describe, it } = require("node:test");
+const assert = require("node:assert/strict");
+const { parseMessages } = require("../../lib/pty-protocol");
 
 describe("PTY message parsing", () => {
   it("preserves split UTF-8 and CRLF, and reads the last message without a line ending", async () => {
@@ -10,7 +12,7 @@ describe("PTY message parsing", () => {
     parser.write(first.subarray(emoji + 2));
     parser.end('\n\r\nplain text diagnostic\n{"type":"exit"}');
 
-    await expectAsync(messages).toBeResolvedTo([{ payload: "zażółć 🙂\n" }, { type: "exit" }]);
+    assert.deepEqual(await messages, [{ payload: "zażółć 🙂\n" }, { type: "exit" }]);
   });
 
   it("skips empty lines in strict mode", async () => {
@@ -18,7 +20,7 @@ describe("PTY message parsing", () => {
     const messages = Array.fromAsync(parser);
     parser.end('\n\r\n{"type":"ready"}\n');
 
-    await expectAsync(messages).toBeResolvedTo([{ type: "ready" }]);
+    assert.deepEqual(await messages, [{ type: "ready" }]);
   });
 
   for (const ending of ["\n", ""]) {
@@ -28,9 +30,9 @@ describe("PTY message parsing", () => {
       const diagnostic = "x".repeat(60);
       parser.end(diagnostic + ending);
 
-      await expectAsync(messages).toBeRejectedWithError(
-        `Could not parse row ${diagnostic.slice(0, 50)}...`,
-      );
+      await assert.rejects(messages, {
+        message: `Could not parse row ${diagnostic.slice(0, 50)}...`,
+      });
     });
   }
 });

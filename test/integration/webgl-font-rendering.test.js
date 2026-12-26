@@ -1,6 +1,8 @@
+const { describe, before, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const { Terminal } = require("@xterm/xterm");
 const { WebglAddon } = require("@xterm/addon-webgl");
-const { loadWebglRenderer } = require("../lib/webgl-renderer");
+const { loadWebglRenderer } = require("../../lib/webgl-renderer");
 
 function write(terminal, text) {
   return new Promise((resolve) => terminal.write(text, resolve));
@@ -63,16 +65,17 @@ function expectDomFonts(terminal) {
     [2, "400", "italic"],
   ]) {
     const glyph = rows[index].firstElementChild;
-    expect(glyph.textContent).toBe("H");
+    assert.equal(glyph.textContent, "H");
     const css = getComputedStyle(glyph);
-    expect(css.fontFamily).toBe(terminal.options.fontFamily);
-    expect(css.fontSize).toBe(`${terminal.options.fontSize}px`);
-    expect(css.fontWeight).toBe(weight);
-    expect(css.fontStyle).toBe(style);
-    expect(css.color).toBe(
+    assert.equal(css.fontFamily, terminal.options.fontFamily);
+    assert.equal(css.fontSize, `${terminal.options.fontSize}px`);
+    assert.equal(css.fontWeight, weight);
+    assert.equal(css.fontStyle, style);
+    assert.equal(
+      css.color,
       terminal.options.theme.foreground === "#eeeeee" ? "rgb(238, 238, 238)" : "rgb(255, 255, 255)",
     );
-    expect(glyph.getBoundingClientRect().width).toBeGreaterThan(0);
+    assert.ok(glyph.getBoundingClientRect().width > 0);
   }
 }
 
@@ -80,15 +83,14 @@ describe("Terminal font rendering", () => {
   let terminal, webgl, container;
   let webglAvailable;
 
-  beforeAll(() => {
+  before(() => {
     webglAvailable = supportsWebgl2();
   });
 
   beforeEach(() => {
-    jasmine.useRealClock();
     container = document.createElement("div");
     container.style.cssText = "position: fixed; left: 0; top: 0; width: 800px; height: 300px";
-    document.getElementById("jasmine-content").appendChild(container);
+    globalThis.attachToDOM(container);
     terminal = new Terminal({
       allowProposedApi: true,
       cols: 20,
@@ -102,7 +104,7 @@ describe("Terminal font rendering", () => {
     });
     terminal.open(container);
     webgl = loadWebglRenderer(terminal, WebglAddon);
-    expect(Boolean(webgl)).toBe(webglAvailable);
+    assert.equal(Boolean(webgl), webglAvailable);
   });
 
   afterEach(() => {
@@ -117,8 +119,8 @@ describe("Terminal font rendering", () => {
     if (!webglAvailable) return expectDomFonts(target);
     const renderer = targetRenderer.addon._renderer;
     const atlas = renderer._charAtlas;
-    expect(atlas).toBeTruthy();
-    expect(renderer._gl.isContextLost()).toBe(false);
+    assert.ok(atlas);
+    assert.equal(renderer._gl.isContextLost(), false);
     const config = atlas._config;
     const size = target.options.fontSize * config.devicePixelRatio;
     for (const [row, style] of [
@@ -128,11 +130,11 @@ describe("Terminal font rendering", () => {
     ]) {
       const cell = target.buffer.active.getLine(row).getCell(0);
       const glyph = atlas._cacheMap.get(cell.getCode(), cell.bg, cell.fg, cell.extended.ext);
-      expect(glyph).toBeTruthy();
+      assert.ok(glyph);
       const reference = referenceGlyphSize(`${style} ${size}px ${target.options.fontFamily}`, "H");
       // Atlas background removal can discard the faintest antialiasing pixels.
-      expect(Math.abs(glyph.size.x - reference.x)).toBeLessThanOrEqual(2);
-      expect(Math.abs(glyph.size.y - reference.y)).toBeLessThanOrEqual(2);
+      assert.ok(Math.abs(glyph.size.x - reference.x) <= 2);
+      assert.ok(Math.abs(glyph.size.y - reference.y) <= 2);
     }
     return atlas;
   }
@@ -150,7 +152,7 @@ describe("Terminal font rendering", () => {
     ]) {
       terminal.options = options;
       const atlas = await expectRenderedFonts();
-      if (webglAvailable) expect(atlas).not.toBe(previous);
+      if (webglAvailable) assert.notEqual(atlas, previous);
       previous = atlas;
     }
   });
@@ -170,11 +172,11 @@ describe("Terminal font rendering", () => {
         { description: "terminal renderer to follow the new window pixel ratio" },
       );
       const atlas = await expectRenderedFonts();
-      expect(window.devicePixelRatio).not.toBe(originalRatio);
+      assert.notEqual(window.devicePixelRatio, originalRatio);
       if (webglAvailable) {
-        expect(atlas).not.toBe(original);
-        expect(atlas._config.devicePixelRatio).toBe(window.devicePixelRatio);
-        expect(atlas._config.devicePixelRatio).not.toBe(original._config.devicePixelRatio);
+        assert.notEqual(atlas, original);
+        assert.equal(atlas._config.devicePixelRatio, window.devicePixelRatio);
+        assert.notEqual(atlas._config.devicePixelRatio, original._config.devicePixelRatio);
       }
     } finally {
       if (zoomed) await lumine.window.zoomOut();
@@ -189,16 +191,16 @@ describe("Terminal font rendering", () => {
     second.open(secondContainer);
     const secondWebgl = loadWebglRenderer(second, WebglAddon);
     try {
-      expect(Boolean(secondWebgl)).toBe(webglAvailable);
+      assert.equal(Boolean(secondWebgl), webglAvailable);
       const shared = await expectRenderedFonts(second, secondWebgl);
-      if (webglAvailable) expect(shared).toBe(atlas);
+      if (webglAvailable) assert.equal(shared, atlas);
       terminal.dispose();
       webgl?.dispose();
       webgl = undefined;
       terminal = undefined;
       secondWebgl?.addon.clearTextureAtlas();
       const current = await expectRenderedFonts(second, secondWebgl);
-      if (webglAvailable) expect(current).toBe(atlas);
+      if (webglAvailable) assert.equal(current, atlas);
     } finally {
       second.dispose();
       secondWebgl?.dispose();

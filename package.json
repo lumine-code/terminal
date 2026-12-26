@@ -9,7 +9,8 @@
     "lib",
     "menus",
     "shell-integration",
-    "spec",
+    "test/helpers.js",
+    "test/integration",
     "styles",
     "THIRD_PARTY_NOTICES"
   ],
@@ -38,7 +39,7 @@
   "scripts": {
     "test": "npm run test:unit && npm run test:integration",
     "test:unit": "node --test \"test/unit/**/*.test.js\"",
-    "test:integration": "lumine --test spec",
+    "test:integration": "lumine --test test/integration",
     "test:e2e": "playwright test",
     "build:ligatures": "node scripts/build-ligatures-addon.js",
     "check:ligatures": "node scripts/build-ligatures-addon.js --check",

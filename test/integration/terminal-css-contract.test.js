@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
 
@@ -5,11 +7,11 @@ describe("Terminal default CSS palette", () => {
   let defaults, palette, probe;
   beforeEach(() => {
     defaults = lumine.styles.addStyleSheet(
-      fs.readFileSync(path.join(__dirname, "../styles/variables.css"), "utf8"),
+      fs.readFileSync(path.join(__dirname, "../../spec", "../styles/variables.css"), "utf8"),
       { priority: 1000 },
     );
     probe = document.createElement("span");
-    jasmine.attachToDOM(probe);
+    globalThis.attachToDOM(probe);
   });
   afterEach(() => {
     palette?.dispose();
@@ -36,12 +38,12 @@ describe("Terminal default CSS palette", () => {
     }`,
       { priority: 2000 },
     );
-    expect(color("terminal-text-color")).toBe("rgb(230, 240, 250)");
-    expect(color("terminal-background-color")).toBe("rgb(1, 2, 3)");
-    expect(color("terminal-selection-background-color")).toBe("rgb(40, 50, 60)");
-    expect(color("terminal-selection-text-color")).toBe("rgb(230, 240, 250)");
-    expect(color("terminal-cursor-color")).toBe("rgb(200, 210, 220)");
-    expect(color("terminal-scrollbar-color")).toBe("rgb(100, 110, 120)");
+    assert.equal(color("terminal-text-color"), "rgb(230, 240, 250)");
+    assert.equal(color("terminal-background-color"), "rgb(1, 2, 3)");
+    assert.equal(color("terminal-selection-background-color"), "rgb(40, 50, 60)");
+    assert.equal(color("terminal-selection-text-color"), "rgb(230, 240, 250)");
+    assert.equal(color("terminal-cursor-color"), "rgb(200, 210, 220)");
+    assert.equal(color("terminal-scrollbar-color"), "rgb(100, 110, 120)");
   });
 
   it("preserves explicit terminal overrides from a theme or user stylesheet", () => {
@@ -49,8 +51,8 @@ describe("Terminal default CSS palette", () => {
       ":root { --terminal-text-color: rgb(100, 120, 140); --terminal-selection-text-color: rgb(150, 170, 190); }",
       { priority: 2000 },
     );
-    expect(color("terminal-text-color")).toBe("rgb(100, 120, 140)");
-    expect(color("terminal-selection-text-color")).toBe("rgb(150, 170, 190)");
+    assert.equal(color("terminal-text-color"), "rgb(100, 120, 140)");
+    assert.equal(color("terminal-selection-text-color"), "rgb(150, 170, 190)");
   });
 
   it("uses the editor hover color or mixes the terminal thumb with syntax text", () => {
@@ -64,12 +66,12 @@ describe("Terminal default CSS palette", () => {
     );
     probe.style.color = "color-mix(in srgb, rgb(40, 80, 120) 75%, rgb(200, 200, 200))";
     const mixed = getComputedStyle(probe).color;
-    expect(color("terminal-scrollbar-color-hover")).toBe(mixed);
+    assert.equal(color("terminal-scrollbar-color-hover"), mixed);
     palette.dispose();
     palette = lumine.styles.addStyleSheet(":root { --scrollbar-color-editor-hover: #123456; }", {
       priority: 2000,
     });
-    expect(color("terminal-scrollbar-color-hover")).toBe("rgb(18, 52, 86)");
+    assert.equal(color("terminal-scrollbar-color-hover"), "rgb(18, 52, 86)");
   });
 });
 
@@ -81,14 +83,14 @@ describe("Terminal scrollbar presentation boundary", () => {
     // changing selector specificity or depending on window focus.
     styles = lumine.styles.addStyleSheet(
       fs
-        .readFileSync(path.join(__dirname, "../styles/terminal.css"), "utf8")
+        .readFileSync(path.join(__dirname, "../../spec", "../styles/terminal.css"), "utf8")
         .replaceAll(":hover", ".spec-hover"),
       { priority: 2000 },
     );
     fixture = document.createElement("div");
     fixture.className = "disable-animations";
     fixture.style.cssText = "position:absolute;left:-10000px;top:0;width:400px;height:200px";
-    jasmine.attachToDOM(fixture);
+    globalThis.attachToDOM(fixture);
   });
 
   afterEach(() => {
@@ -136,37 +138,37 @@ describe("Terminal scrollbar presentation boundary", () => {
 
   it("keeps a terminal outside pane items permanently visible", () => {
     const style = getComputedStyle(mount({ pane: false }));
-    expect(style.opacity).toBe("1");
-    expect(style.pointerEvents).toBe("auto");
+    assert.equal(style.opacity, "1");
+    assert.equal(style.pointerEvents, "auto");
   });
 
   it("keeps an embedded terminal visible even inside an unfocused dock", () => {
     const style = getComputedStyle(mount({ dock: true, nested: true }));
-    expect(style.opacity).toBe("1");
-    expect(style.pointerEvents).toBe("auto");
+    assert.equal(style.opacity, "1");
+    assert.equal(style.pointerEvents, "auto");
   });
 
   it("hides only an unfocused dock's primary terminal item", () => {
     const style = getComputedStyle(mount({ dock: true }));
-    expect(style.opacity).toBe("0");
-    expect(style.pointerEvents).toBe("none");
+    assert.equal(style.opacity, "0");
+    assert.equal(style.pointerEvents, "none");
   });
 
   it("keeps focus transient and reveals a center terminal only for activity without a separator", () => {
     const track = mount();
-    expect(getComputedStyle(track).opacity).toBe("0");
-    expect(getComputedStyle(track).pointerEvents).toBe("none");
-    expect(getComputedStyle(track).boxShadow).toBe("none");
+    assert.equal(getComputedStyle(track).opacity, "0");
+    assert.equal(getComputedStyle(track).pointerEvents, "none");
+    assert.equal(getComputedStyle(track).boxShadow, "none");
     const input = document.createElement("input");
     track.closest("terminal-view").appendChild(input);
     input.focus();
-    expect(getComputedStyle(track).opacity).toBe("0");
+    assert.equal(getComputedStyle(track).opacity, "0");
     track.closest("terminal-view").classList.add("terminal--scrollbar-active");
-    expect(getComputedStyle(track).opacity).toBe("1");
-    expect(getComputedStyle(track).pointerEvents).toBe("auto");
-    expect(getComputedStyle(track).boxShadow).toBe("none");
+    assert.equal(getComputedStyle(track).opacity, "1");
+    assert.equal(getComputedStyle(track).pointerEvents, "auto");
+    assert.equal(getComputedStyle(track).boxShadow, "none");
     track.closest("terminal-view").classList.remove("terminal--scrollbar-active");
-    expect(getComputedStyle(track).opacity).toBe("0");
+    assert.equal(getComputedStyle(track).opacity, "0");
   });
 
   it("keeps a dragged thumb visible after activity expires", () => {
@@ -174,9 +176,9 @@ describe("Terminal scrollbar presentation boundary", () => {
     const thumb = document.createElement("div");
     thumb.className = "slider active";
     track.appendChild(thumb);
-    expect(getComputedStyle(track).opacity).toBe("1");
+    assert.equal(getComputedStyle(track).opacity, "1");
     thumb.classList.remove("active");
-    expect(getComputedStyle(track).opacity).toBe("0");
+    assert.equal(getComputedStyle(track).opacity, "0");
   });
 
   for (const prefix of ["", "xterm-"]) {
@@ -191,17 +193,17 @@ describe("Terminal scrollbar presentation boundary", () => {
       thumb.style.background = "red";
       track.appendChild(thumb);
       const style = getComputedStyle(thumb);
-      expect(style.cursor).toBe("default");
-      expect(style.backgroundColor).toBe("rgb(18, 52, 86)");
+      assert.equal(style.cursor, "default");
+      assert.equal(style.backgroundColor, "rgb(18, 52, 86)");
       thumb.classList.add("spec-hover");
-      expect(style.backgroundColor).toBe("rgb(171, 205, 239)");
-      expect(style.borderTopWidth).toBe("3px");
+      assert.equal(style.backgroundColor, "rgb(171, 205, 239)");
+      assert.equal(style.borderTopWidth, "3px");
       thumb.classList.replace("spec-hover", `${prefix}active`);
-      expect(style.backgroundColor).toBe("rgb(171, 205, 239)");
-      expect(style.borderTopWidth).toBe("0px");
+      assert.equal(style.backgroundColor, "rgb(171, 205, 239)");
+      assert.equal(style.borderTopWidth, "0px");
       thumb.classList.remove(`${prefix}active`);
-      expect(style.backgroundColor).toBe("rgb(18, 52, 86)");
-      expect(style.borderTopWidth).toBe("3px");
+      assert.equal(style.backgroundColor, "rgb(18, 52, 86)");
+      assert.equal(style.borderTopWidth, "3px");
     });
   }
 
@@ -209,7 +211,7 @@ describe("Terminal scrollbar presentation boundary", () => {
     it(`hides a fitting ${nested ? "embedded" : "primary"} terminal even during activity`, () => {
       const track = mount({ nested, overflow: false });
       track.closest("terminal-view").classList.add("terminal--scrollbar-active");
-      expect(getComputedStyle(track).visibility).toBe("hidden");
+      assert.equal(getComputedStyle(track).visibility, "hidden");
     });
   }
 });

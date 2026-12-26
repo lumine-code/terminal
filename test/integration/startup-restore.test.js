@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("terminal startup restoration", () => {
   let pack, model;
 
@@ -19,21 +21,21 @@ describe("terminal startup restoration", () => {
   it("restores a terminal before activation and retains its collection afterwards", async () => {
     model = pack.mainModule.deserializeTerminalModel({ uri: "terminal://startup-restored" });
     const terminals = model.terminals;
-    expect(terminals.has(model)).toBeTrue();
+    assert.equal(terminals.has(model), true);
     await lumine.packages.activatePackage("terminal");
-    expect(pack.mainModule.terminals).toBe(terminals);
-    expect(pack.mainModule.terminals.has(model)).toBeTrue();
+    assert.equal(pack.mainModule.terminals, terminals);
+    assert.equal(pack.mainModule.terminals.has(model), true);
   });
 
-  it("provides restored terminal views and releases them if startup stops", async () => {
-    require("./helpers").stubPty();
+  it("provides restored terminal views and releases them if startup stops", async (t) => {
+    require("../helpers").stubPty(t.mock);
     model = pack.mainModule.deserializeTerminalModel({ uri: "terminal://startup-view" });
     const element = lumine.views.getView(model);
-    expect(element.tagName).toBe("TERMINAL-VIEW");
-    expect(model.getElement()).toBe(element);
-    spyOn(element, "destroy").and.callThrough();
+    assert.equal(element.tagName, "TERMINAL-VIEW");
+    assert.equal(model.getElement(), element);
+    t.mock.method(element, "destroy");
     await pack.deactivate();
-    expect(model.terminals.size).toBe(0);
-    expect(element.destroy).toHaveBeenCalled();
+    assert.ok(model.terminals.size === 0);
+    assert.ok(element.destroy.mock.callCount() > 0);
   });
 });
