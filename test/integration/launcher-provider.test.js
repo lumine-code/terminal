@@ -1,7 +1,6 @@
 const { describe, beforeEach, afterEach, it } = require("node:test");
 const assert = require("node:assert/strict");
 const os = require("node:os");
-const path = require("node:path");
 const { activatePackage } = require("../helpers");
 
 describe("Terminal Launcher provider", () => {
@@ -41,12 +40,11 @@ describe("Terminal Launcher provider", () => {
   });
 
   it("resolves the directory from the requested pane instead of the global active item", async () => {
-    const source = path.join(__dirname, "../../spec", "launcher-provider-spec.js");
-    const pane = { getActiveItem: () => ({ getPath: () => source }) };
+    const pane = { getActiveItem: () => ({ getPath: () => __filename }) };
     const item = await provider.create({ pane });
     items.push(item);
 
-    assert.equal(item.cwd, require("node:path").resolve(__dirname, "../../spec"));
+    assert.equal(item.cwd, __dirname);
   });
 
   it("inherits the source terminal working directory", async () => {

@@ -7,7 +7,7 @@ describe("Terminal default CSS palette", () => {
   let defaults, palette, probe;
   beforeEach(() => {
     defaults = lumine.styles.addStyleSheet(
-      fs.readFileSync(path.join(__dirname, "../../spec", "../styles/variables.css"), "utf8"),
+      fs.readFileSync(path.join(__dirname, "../../styles/variables.css"), "utf8"),
       { priority: 1000 },
     );
     probe = document.createElement("span");
@@ -83,7 +83,7 @@ describe("Terminal scrollbar presentation boundary", () => {
     // changing selector specificity or depending on window focus.
     styles = lumine.styles.addStyleSheet(
       fs
-        .readFileSync(path.join(__dirname, "../../spec", "../styles/terminal.css"), "utf8")
+        .readFileSync(path.join(__dirname, "../../styles/terminal.css"), "utf8")
         .replaceAll(":hover", ".spec-hover"),
       { priority: 2000 },
     );

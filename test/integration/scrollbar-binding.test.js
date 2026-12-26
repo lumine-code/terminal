@@ -8,7 +8,7 @@ const { bindTerminalWindow } = require("../../lib/window-binding");
 
 describe("Terminal renderer scrollbar ownership", () => {
   let terminal, host, binding, styles, frame;
-  const css = fs.readFileSync(path.join(__dirname, "../../spec", "../styles/xterm.css"), "utf8");
+  const css = fs.readFileSync(path.join(__dirname, "../../styles/xterm.css"), "utf8");
   const renderer = () => terminal._core._viewport._scrollableElement;
   const write = (text) => new Promise((resolve) => terminal.write(text, resolve));
   const waitForNeeded = (needed) =>
