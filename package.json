@@ -36,7 +36,9 @@
     "node": ">=24"
   },
   "scripts": {
-    "test": "lumine --test spec",
+    "test": "npm run test:unit && npm run test:integration",
+    "test:unit": "node --test \"test/unit/**/*.test.js\"",
+    "test:integration": "lumine --test spec",
     "test:e2e": "playwright test",
     "build:ligatures": "node scripts/build-ligatures-addon.js",
     "check:ligatures": "node scripts/build-ligatures-addon.js --check",
