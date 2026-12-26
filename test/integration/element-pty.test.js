@@ -13,7 +13,69 @@ describe("TerminalElement PTY restart and resizing", () => {
     tmpdir = workingDirectory();
   });
 
+  async function expectFreshOutput() {
+    const { terminal, pty } = element;
+    pty.emitter.emit("data", "fresh");
+    await new Promise((resolve) => terminal.write("", resolve));
+    const buffer = terminal.buffer.active;
+    const lines = Array.from({ length: buffer.length }, (_, i) =>
+      buffer.getLine(i).translateToString(true),
+    );
+    assert.equal(lines.join(""), "fresh");
+  }
+
   describe("restartPtyProcess()", () => {
+    it("resets after pending parser input and cancels an unfinished escape sequence", async () => {
+      const { terminal, pty } = element;
+      pty.emitter.emit("data", "old\r\n".repeat(30000));
+      await element.restartPtyProcess();
+      assert.equal(element.terminal, terminal);
+      await expectFreshOutput();
+      element.pty.emitter.emit("data", "\x1b]0;unfinished");
+      await element.restartPtyProcess();
+      await expectFreshOutput();
+    });
+
+    it("replaces a stalled parser once and keeps the terminal settings and input route", async (t) => {
+      const old = element.terminal;
+      old.options.fontSize = 21;
+      const started = Promise.withResolvers();
+      const stalled = Promise.withResolvers();
+      const completed = Promise.withResolvers();
+      old.parser.registerOscHandler(1234, () => {
+        started.resolve();
+        return stalled.promise;
+      });
+      old.write("\x1b]1234;wait\x07old", completed.resolve);
+      await started.promise;
+      const launch = t.mock.method(Pty.prototype, "launch");
+      try {
+        await element.restartPtyProcess();
+        assert.equal(launch.mock.callCount(), 1);
+        assert.notEqual(element.terminal, old);
+        assert.equal(element.terminal.options.fontSize, 21);
+        assert.equal(element.querySelectorAll(".xterm").length, 1);
+        const write = t.mock.method(element.pty, "write", () => {});
+        element.terminal.input("key");
+        globalThis.assertCalledWith(write, "key");
+      } finally {
+        stalled.resolve(true);
+      }
+      await completed.promise;
+      await expectFreshOutput();
+    });
+
+    it("cancels a pending restart on destruction even if the old parser never responds", async (t) => {
+      const started = Promise.withResolvers();
+      t.mock.method(element.terminal, "write", () => started.resolve());
+      const launch = t.mock.method(Pty.prototype, "launch");
+      const restart = element.restartPtyProcess();
+      await started.promise;
+      element.destroy();
+      await restart;
+      assert.equal(launch.mock.callCount(), 0);
+    });
+
     it("retires the old route once before awaiting the replacement directory", async (testContext) => {
       const previous = element.pty;
       const directory = Promise.withResolvers();
@@ -246,6 +308,13 @@ describe("TerminalElement PTY restart and resizing", () => {
       globalThis.assertCalledWith(write, "plain output");
     });
 
+    it("keeps a held repaint on the old side of the session reset", async (t) => {
+      await triggerPtyResize(t);
+      element.pty.emitter.emit("data", "old repaint\r\n");
+      await element.restartPtyProcess();
+      await expectFreshOutput();
+    });
+
     it("batches the output that follows a resize into one synchronized write", async (testContext) => {
       await triggerPtyResize(testContext);
       let write = testContext.mock.method(element.terminal, "write", () => {});
@@ -262,6 +331,33 @@ describe("TerminalElement PTY restart and resizing", () => {
         write.mock.calls[0].arguments[0],
         "\x1b[?2026h\x1b[2Jrepainted screen\x1b[?2026l",
       );
+    });
+
+    it("lets xterm yield inside a large repaint while keeping a single synchronized frame", async (t) => {
+      await triggerPtyResize(t);
+      const { terminal, pty } = element;
+      const pause = t.mock.method(pty, "pause");
+      const resume = t.mock.method(pty, "resume");
+      const drained = Promise.withResolvers();
+      const writeText = terminal.write.bind(terminal);
+      const write = t.mock.method(terminal, "write", (text, parsed) => {
+        writeText(text, () => {
+          parsed?.();
+          if (text.endsWith("\x1b[?2026l")) drained.resolve();
+        });
+      });
+      const text = "0123456789".repeat(15000) + "\r\nend";
+      pty.emitter.emit("data", "\x1b[2J");
+      pty.emitter.emit("data", text);
+      await drained.promise;
+      const parts = globalThis.callArgs(write);
+      assert.ok(parts.every(([part]) => part.length <= 8192));
+      assert.equal(
+        parts.map(([part]) => part).join(""),
+        "\x1b[?2026h\x1b[2J" + text + "\x1b[?2026l",
+      );
+      assert.equal(pause.mock.callCount(), 1);
+      assert.equal(resume.mock.callCount(), 1);
     });
   });
 });
