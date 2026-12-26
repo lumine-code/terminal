@@ -1,12 +1,9 @@
-const { describe, beforeEach, afterEach, it } = require("node:test");
+const { describe, beforeEach, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { TerminalModel } = require("../../lib/model");
 
 const fs = require("node:fs/promises");
 const path = require("path");
-const temp = require("@lumine-code/fs-temp");
-
-temp.track();
 
 describe("TerminalModel", () => {
   let model, pane, element, tmpdir, uri, terminals;
@@ -27,10 +24,8 @@ describe("TerminalModel", () => {
     };
     element.terminal = { getSelection: t.mock.fn() };
     element.pty = { write: t.mock.fn() };
-    tmpdir = await temp.mkdir();
+    tmpdir = globalThis.createTempDirectory();
   });
-
-  afterEach(async () => await temp.cleanup());
 
   it("handles a previous active item that has no getPath() method", async (t) => {
     lumine.config.set("terminal.terminal.useProjectRootAsCwd", true);
@@ -44,7 +39,7 @@ describe("TerminalModel", () => {
 
   it("handles a previous active item whose getPath() method returns a directory", async (t) => {
     lumine.config.set("terminal.terminal.useProjectRootAsCwd", true);
-    let someOtherTmpDir = await temp.mkdir();
+    let someOtherTmpDir = globalThis.createTempDirectory();
     let previousActiveItem = { getPath: t.mock.fn() };
     lumine.project.setPaths([someOtherTmpDir, tmpdir]);
     const mockResult = tmpdir;
@@ -58,7 +53,7 @@ describe("TerminalModel", () => {
 
   it("handles a previous active item whose getPath() method returns a file", async (t) => {
     lumine.config.set("terminal.terminal.useProjectRootAsCwd", true);
-    let someOtherTmpDir = await temp.mkdir();
+    let someOtherTmpDir = globalThis.createTempDirectory();
     let previousActiveItem = { getPath: t.mock.fn() };
     lumine.project.setPaths([someOtherTmpDir, tmpdir]);
     const mockResult2 = `${tmpdir}${path.sep}foo.txt`;
@@ -72,7 +67,7 @@ describe("TerminalModel", () => {
 
   it('handles a previous active item that has a "selectedPath" property that returns a directory', async (t) => {
     lumine.config.set("terminal.terminal.useProjectRootAsCwd", true);
-    let someOtherTmpDir = await temp.mkdir();
+    let someOtherTmpDir = globalThis.createTempDirectory();
     lumine.project.setPaths([someOtherTmpDir, tmpdir]);
     let previousActiveItem = {};
     previousActiveItem.selectedPath = tmpdir;
@@ -85,7 +80,7 @@ describe("TerminalModel", () => {
 
   it('handles a previous active item that has a "selectedPath" property that returns a file', async (t) => {
     lumine.config.set("terminal.terminal.useProjectRootAsCwd", true);
-    let someOtherTmpDir = await temp.mkdir();
+    let someOtherTmpDir = globalThis.createTempDirectory();
     lumine.project.setPaths([someOtherTmpDir, tmpdir]);
     let previousActiveItem = {};
     previousActiveItem.selectedPath = `${tmpdir}${path.sep}foo.txt`;

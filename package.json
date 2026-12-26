@@ -82,7 +82,6 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@lumine-code/fs-temp": "github:lumine-code/fs-temp#68bce646f7af42544b08f28316e36e1cebf4908c",
     "@playwright/test": "^1.66.0",
     "@xterm/addon-ligatures": "0.10.0",
     "esbuild": "0.28.2",
