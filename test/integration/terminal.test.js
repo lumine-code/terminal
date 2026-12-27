@@ -548,6 +548,40 @@ describe("Terminal", () => {
       assert.equal(selection.getSelectionSnapshot.mock.callCount(), 0);
     });
 
+    it("resolves the target from a surviving tree service during withdrawal", () => {
+      const hub = new lumine.packages.serviceHub.constructor();
+      const next = { getEntryForTarget: () => ({ path: "/retired" }) };
+      let duringCleanup;
+      try {
+        hub.consume("tree-view.selection", "^1", () => ({
+          dispose() {
+            duringCleanup = Terminal.getPath(clicked);
+          },
+        }));
+        hub.consume("tree-view.selection", "^1", Terminal.consumeTreeViewSelection.bind(Terminal));
+        const latest = hub.provide("tree-view.selection", "1.0.0", next);
+        assert.equal(Terminal.getPath(clicked), "/retired");
+        latest.dispose();
+        assert.equal(duringCleanup, "/project/first.js");
+      } finally {
+        hub.clear();
+      }
+    });
+
+    it("does not accept a new target via a callback from a retired activation", async () => {
+      const consume = Terminal.consumeTreeViewSelection.bind(Terminal);
+      const old = consume({ getEntryForTarget: () => ({ path: "/old" }) });
+      await lumine.packages.deactivatePackage("terminal");
+      Terminal = (await activatePackage()).mainModule;
+      const late = consume({ getEntryForTarget: () => ({ path: "/late" }) });
+      try {
+        old.dispose();
+        assert.equal(Terminal.getPath(clicked), "/project/first.js");
+      } finally {
+        late.dispose();
+      }
+    });
+
     it("reads a snapshot from older providers without a target lookup", () => {
       const older = lumine.packages.serviceHub.provide("tree-view.selection", "1.0.0", {
         getSelectionSnapshot: () => ({ paths: ["/project/older.js"] }),
