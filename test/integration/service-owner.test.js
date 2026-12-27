@@ -57,6 +57,26 @@ describe("Terminal service payload ownership", () => {
       assert.equal(state[getter](), payload);
     });
   }
+  for (const [service, version, method, getter] of definitions.slice(0, 2)) {
+    it(`reads the surviving ${service} provider from existing terminal views during cleanup`, () => {
+      const earlier = {};
+      const current = {};
+      let observed;
+      consumers.push(
+        hub.consume(service, "^1", (value) => ({
+          dispose() {
+            if (value === current) observed = state[getter]();
+          },
+        })),
+        hub.consume(service, "^1", main[method].bind(main)),
+      );
+      leases.push(hub.provide(service, version, earlier));
+      const replacement = hub.provide(service, version, current);
+      assert.equal(state[getter](), current);
+      replacement.dispose();
+      assert.equal(observed, earlier);
+    });
+  }
   it("declines a retained actual terminal facade after Package retirement", async (t) => {
     const facade = main.provideTerminal();
     await lumine.packages.deactivatePackage("terminal");
