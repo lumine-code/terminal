@@ -70,8 +70,8 @@
     }
   },
   "dependencies": {
-    "@lumine-code/etch": "github:lumine-code/etch#f1e94156bceb159358b529b9c879aa8f0c3bed78",
-    "@lumine-code/node-pty": "github:lumine-code/node-pty#d7944057ed7580d29ed95d9824e8d423051f2ffd",
+    "@lumine-code/etch": "github:lumine-code/etch#89a103886646a151c818f5f5c809446592ca4f15",
+    "@lumine-code/node-pty": "github:lumine-code/node-pty#c628d8e402b4da1fbf2f38f4e3736b2778e5c4fb",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/addon-image": "^0.9.0",
     "@xterm/addon-search": "^0.16.0",
@@ -92,7 +92,7 @@
     "prettier": "^3.10.2"
   },
   "allowScripts": {
-    "github:lumine-code/node-pty#d7944057ed7580d29ed95d9824e8d423051f2ffd": true
+    "github:lumine-code/node-pty#c628d8e402b4da1fbf2f38f4e3736b2778e5c4fb": true
   },
   "overrides": {
     "font-ligatures@1.4.1": {
