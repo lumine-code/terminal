@@ -253,6 +253,21 @@ describe("TerminalElement PTY restart and resizing", () => {
   // the non-positive size, and the uncaught exception kills the worker that
   // serves every terminal in the window.
   describe("resizePtyToTerminal()", () => {
+    it("does not shrink the shell to the fit addon's minimum during an empty layout", async (t) => {
+      const resize = t.mock.method(element.pty, "resize", () => {});
+      const host = element.terminal.element.parentElement;
+      host.style.cssText = "flex: none; width: 0; height: 0; overflow: hidden";
+      await globalThis.waitForFrames(() => host.clientHeight === 0 && host.clientWidth === 0);
+      resize.mock.resetCalls();
+      element.resizePtyToTerminal();
+      assert.equal(resize.mock.callCount(), 0);
+
+      host.style.cssText = "flex: none; width: 613px; height: 271px";
+      t.mock.method(FitAddon.prototype, "proposeDimensions", () => ({ cols: 137, rows: 41 }));
+      element.resizePtyToTerminal();
+      globalThis.assertCalledWith(resize, 137, 41);
+    });
+
     it("does not forward an unmeasurable geometry to the PTY", (testContext) => {
       let resize = testContext.mock.method(element.pty, "resize", () => {});
       const proposeDimensionsResult2 = { cols: NaN, rows: NaN };
