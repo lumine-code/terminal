@@ -4,7 +4,7 @@ const { TerminalElement } = require("../../lib/element");
 const { PtyHost } = require("../../lib/pty");
 const { configSchema } = require("../../package.json");
 const { wait } = require("../helpers");
-const { prepareTerminal, createElement } = require("../element-fixture");
+const { prepareTerminal, createElement, createUnstartedElement } = require("../element-fixture");
 const assert = require("node:assert/strict");
 
 describe("TerminalElement lifecycle", () => {
@@ -190,6 +190,20 @@ describe("TerminalElement lifecycle", () => {
   });
 
   describe("updateTheme()", () => {
+    it("uses the current theme after a delayed shell environment loads", async (t) => {
+      lumine.config.set("terminal.appearance.theme", "Base16 Tomorrow Dark");
+      const other = await createUnstartedElement(t, "terminal://waiting-for-environment/");
+      t.mock.method(other, "waitForShellEnvironment", async () => {
+        lumine.config.set("terminal.appearance.theme", "Base16 Tomorrow Light");
+      });
+      await other.createTerminal();
+      assert.equal(other.terminal.options.theme.background, "#ffffff");
+      assert.equal(
+        other.style.getPropertyValue("--terminal-internal-operative-background-color"),
+        "#ffffff",
+      );
+    });
+
     it("does not offer the retired Atom presets", () => {
       const values = configSchema.appearance.properties.theme.enum.map((entry) =>
         typeof entry === "string" ? entry : entry.value,
@@ -203,11 +217,15 @@ describe("TerminalElement lifecycle", () => {
       lumine.config.set("terminal.appearance.theme", "Base16 Tomorrow Dark");
       element.updateTheme();
       assert.equal(element.terminal.options.theme.background, "#1d1f21");
+      const property = "--terminal-internal-operative-background-color";
+      assert.equal(element.style.getPropertyValue(property), "#1d1f21");
+      assert.equal(getComputedStyle(element.div.terminal).getPropertyValue(property), "#1d1f21");
 
       lumine.config.set("terminal.appearance.theme", "Base16 Tomorrow Light");
       element.updateTheme();
       assert.equal(element.terminal.options.theme.background, "#ffffff");
       assert.equal(element.style.backgroundColor, "rgb(255, 255, 255)");
+      assert.equal(getComputedStyle(element.div.terminal).getPropertyValue(property), "#ffffff");
       assert.ok(element.flushXtermRender.mock.callCount() > 0);
       assert.equal(
         element.terminal._core._renderService._renderDebouncer._animationFrame,

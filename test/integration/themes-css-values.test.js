@@ -28,6 +28,18 @@ describe("Terminal CSS theme values", () => {
       );
   });
 
+  it("does not publish terminal or search colors on the document root", () => {
+    const property = "--terminal-internal-operative-background-color";
+    document.documentElement.style.setProperty(property, "#123456");
+    config.get.mock.mockImplementation((key) =>
+      key === "appearance.theme" ? "Base16 Tomorrow Light" : {},
+    );
+    assert.equal(themes.getTheme().background, "#ffffff");
+    assert.equal(document.documentElement.style.getPropertyValue(property), "#123456");
+    themes.getSearchTheme();
+    assert.equal(document.documentElement.style.getPropertyValue(property), "#123456");
+  });
+
   it("resolves relative CSS colors to strings xterm can parse without leaving probes", () => {
     sheet = lumine.styles.addStyleSheet(
       `:root {
