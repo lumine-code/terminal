@@ -119,7 +119,7 @@ describe("TerminalElement links and paths", () => {
       );
       assert.equal(lumine.shell.openExternal.mock.callCount(), 0);
       assert.deepEqual(globalThis.callArgs(lumine.notifications.addWarning), [
-        ["Terminal cannot open this link protocol.", { detail: "javascript:", dismissable: true }],
+        ["Terminal cannot open this link protocol.", { detail: "javascript:", persistent: true }],
       ]);
     });
 
@@ -132,7 +132,7 @@ describe("TerminalElement links and paths", () => {
 
       assert.equal(await element.activateLink({ altKey: true, button: 0 }, WEB_URI), false);
       assert.deepEqual(globalThis.callArgs(lumine.notifications.addWarning), [
-        ["Terminal could not open the link.", { detail: error.message, dismissable: true }],
+        ["Terminal could not open the link.", { detail: error.message, persistent: true }],
       ]);
     });
 
