@@ -313,6 +313,28 @@ describe("TerminalElement PTY restart and resizing", () => {
       assert.ok(resize.mock.callCount() > 0);
     }
 
+    it("freezes just the scrollbar thumb while the resize repaint settles", async (t) => {
+      const thumb = element.querySelector(
+        ".scrollbar.vertical > .slider, .xterm-scrollbar.xterm-vertical > .xterm-slider",
+      );
+      await window.waitForFrames(() => !element.classList.contains("terminal--resize-settling"));
+      thumb.style.height = "42px";
+      thumb.style.top = "17px";
+      t.mock.method(element.pty, "resize", () => {});
+      t.mock.method(FitAddon.prototype, "proposeDimensions", () => ({ cols: 137, rows: 41 }));
+      element.resizePtyToTerminal();
+      assert.ok(element.classList.contains("terminal--resize-settling"));
+      thumb.style.height = "75px";
+      thumb.style.top = "33px";
+      assert.equal(getComputedStyle(thumb).height, "42px");
+      assert.equal(getComputedStyle(thumb).top, "17px");
+      for (const name of ["--terminal-frozen-slider-height", "--terminal-frozen-slider-top"])
+        assert.equal(getComputedStyle(element.terminal.textarea).getPropertyValue(name), "");
+      await window.waitForFrames(() => !element.classList.contains("terminal--resize-settling"));
+      assert.equal(getComputedStyle(thumb).height, thumb.style.height);
+      assert.equal(getComputedStyle(thumb).top, thumb.style.top);
+    });
+
     it("writes output straight through when no resize is pending", async (testContext) => {
       // Element creation leaves a debounced PTY resize — and so possibly a
       // repaint hold — pending; let both settle before asserting on the
