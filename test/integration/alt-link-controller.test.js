@@ -326,6 +326,18 @@ describe("AltLinkController", () => {
     assert.equal(terminal.options.altClickMovesCursor, true);
   });
 
+  it("does not end a link gesture on a secondary release", async () => {
+    mouse("mousemove", 2, 1, { altKey: true });
+    await waitForHover(1);
+    mouse("mousedown", 2, 1, { altKey: true });
+    document.dispatchEvent(new MouseEvent("mouseup", { button: 2, buttons: 1 }));
+    await wait(0);
+    assert.equal(terminal.options.altClickMovesCursor, false);
+    document.dispatchEvent(new MouseEvent("mouseup", { button: 0 }));
+    await wait(0);
+    assert.equal(terminal.options.altClickMovesCursor, true);
+  });
+
   it("preserves a disabled cursor-movement option after an Alt-link gesture", async () => {
     terminal.options.altClickMovesCursor = false;
     mouse("mousemove", 2, 1, { altKey: true });
