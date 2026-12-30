@@ -35,6 +35,41 @@ describe("Terminal renderer scrollbar ownership", () => {
     styles?.dispose();
   });
 
+  it("preserves styled ANSI underlines with overlines and strikethroughs", async (t) => {
+    const overrides = lumine.styles.addStyleSheet(
+      fs.readFileSync(path.join(__dirname, "../../styles/terminal.css"), "utf8"),
+      { priority: 2001 },
+    );
+    t.after(() => overrides.dispose());
+    host.classList.add("terminal__main");
+    const styles = ["solid", "double", "wavy", "dotted", "dashed"];
+    const combinations = [
+      ["53", "underline overline"],
+      ["9", "underline line-through"],
+      ["53;9", "underline overline line-through"],
+    ];
+    const runs = combinations.map(([codes]) =>
+      styles.map((_, i) => `\x1b[0;${codes};4:${i + 1}m${i}`).join(""),
+    );
+    await write(runs.join("") + "\x1b[0;53;9mZ\x1b[0m");
+    await globalThis.conditionPromise(
+      () => host.querySelector(".xterm-rows")?.textContent.includes("Z"),
+      "paint the styled ANSI cells",
+    );
+    for (const [i, style] of styles.entries()) {
+      const cells = host.querySelectorAll(`.xterm-rows .xterm-underline-${i + 1}`);
+      assert.equal(cells.length, combinations.length);
+      for (const [j, cell] of cells.entries()) {
+        const computed = getComputedStyle(cell);
+        assert.equal(computed.textDecorationLine, combinations[j][1]);
+        assert.equal(computed.textDecorationStyle, style);
+      }
+    }
+    const last = [...host.querySelectorAll(".xterm-rows .xterm-overline")].at(-1);
+    assert.equal(last.textContent, "Z");
+    assert.equal(getComputedStyle(last).textDecorationLine, "overline line-through");
+  });
+
   it("keeps frozen presence until the resize settle window ends", async () => {
     await write("scrollback\r\n".repeat(30));
     await waitForNeeded(true);

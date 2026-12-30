@@ -80,6 +80,48 @@ terminal-view {
 
 /* xterm.js's own base stylesheet is vendored alongside this file as
    `xterm.css`. The rules below override a few of its defaults. */
+/* xterm 6.0 separates the line names with a style in its combined shorthand,
+   which Chromium discards. Its strike shorthand also resets the underline.
+   Compose the lines separately, preserving each cell's underline color. */
+.terminal__main {
+  .xterm-overline.xterm-strikethrough {
+    text-decoration-line: overline line-through;
+  }
+
+  :is(
+    .xterm-underline-1,
+    .xterm-underline-2,
+    .xterm-underline-3,
+    .xterm-underline-4,
+    .xterm-underline-5
+  ) {
+    &.xterm-overline {
+      text-decoration-line: underline overline;
+    }
+    &.xterm-strikethrough {
+      text-decoration-line: underline line-through;
+    }
+    &.xterm-overline.xterm-strikethrough {
+      text-decoration-line: underline overline line-through;
+    }
+  }
+
+  :is(.xterm-overline, .xterm-strikethrough) {
+    &.xterm-underline-2 {
+      text-decoration-style: double;
+    }
+    &.xterm-underline-3 {
+      text-decoration-style: wavy;
+    }
+    &.xterm-underline-4 {
+      text-decoration-style: dotted;
+    }
+    &.xterm-underline-5 {
+      text-decoration-style: dashed;
+    }
+  }
+}
+
 .xterm-viewport {
   background-color: var(--terminal-internal-operative-background-color) !important;
   /* xterm 6 scrolls via its overlay scrollable element; the viewport's own
