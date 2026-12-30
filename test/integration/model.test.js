@@ -17,6 +17,7 @@ describe("TerminalModel", () => {
     element = {
       destroy: t.mock.fn(),
       refitTerminal: t.mock.fn(),
+      notifyUserInput: t.mock.fn(),
       focusTerminal: t.mock.fn(),
       clickOnCurrentAnchor: t.mock.fn(),
       getCurrentAnchorHref: t.mock.fn(),

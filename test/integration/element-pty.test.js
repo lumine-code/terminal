@@ -428,6 +428,67 @@ describe("TerminalElement PTY restart and resizing", () => {
       assert.ok(!rendered.includes(""), JSON.stringify(rendered));
     });
 
+    for (const [name, interact] of [
+      ["typed input", () => element.terminal.input("x")],
+      ["bracketed paste", () => element.terminal.paste("text")],
+      ["workspace paste", () => element.model.paste("text")],
+      ["command", () => element.model.run("echo test")],
+      ["wheel", () => element.div.terminal.dispatchEvent(new WheelEvent("wheel", { deltaY: 10 }))],
+      ["pointer press", () => element.div.terminal.dispatchEvent(new PointerEvent("pointerdown"))],
+    ]) {
+      it(`releases a complete resize repaint immediately on ${name}`, async (t) => {
+        await triggerPtyResize(t);
+        const { terminal, pty } = element;
+        const debouncer = terminal._core._renderService._renderDebouncer;
+        const render = debouncer._renderCallback;
+        pty.emitter.emit("data", "\x1b[?2004hprompt");
+        await new Promise((resolve) => terminal.write("", resolve));
+        assert.notEqual(debouncer._renderCallback, render);
+        interact();
+        assert.equal(debouncer._renderCallback, render);
+        pty.emitter.emit("data", "x");
+        assert.equal(debouncer._renderCallback, render, "typing must not reopen the hold");
+      });
+    }
+
+    it("keeps a queued erase hidden until the first nonempty input echo", async (t) => {
+      const { terminal, pty } = element;
+      await new Promise((resolve) => terminal.write("original", resolve));
+      await triggerPtyResize(t);
+      const debouncer = terminal._core._renderService._renderDebouncer;
+      const render = debouncer._renderCallback;
+      const frames = [];
+      terminal.onRender(() =>
+        frames.push(terminal.buffer.active.getLine(0).translateToString(true)),
+      );
+      pty.emitter.emit("data", "\x1b[2J\x1b[H");
+      terminal.input("x");
+      assert.notEqual(debouncer._renderCallback, render);
+      await new Promise((resolve) => terminal.write("", resolve));
+      element.flushXtermRender();
+      assert.notEqual(debouncer._renderCallback, render);
+      pty.emitter.emit("data", "prompt x");
+      await new Promise((resolve) => terminal.write("", resolve));
+      assert.equal(debouncer._renderCallback, render);
+      element.flushXtermRender();
+      assert.ok(!frames.includes(""), "the erased viewport was presented");
+      assert.equal(frames.at(-1), "prompt x");
+    });
+
+    it("leaves a resize repaint held for terminal-generated status replies", async (t) => {
+      await triggerPtyResize(t);
+      const { terminal, pty } = element;
+      const reply = t.mock.method(pty, "write", () => {});
+      const debouncer = terminal._core._renderService._renderDebouncer;
+      const render = debouncer._renderCallback;
+      pty.emitter.emit("data", "partial\x1b[6n");
+      await new Promise((resolve) => terminal.write("", resolve));
+      assert.equal(reply.mock.callCount(), 1);
+      assert.notEqual(debouncer._renderCallback, render);
+      terminal.input("x");
+      assert.equal(debouncer._renderCallback, render);
+    });
+
     it("preserves split control sequences and application-owned synchronized output", async (t) => {
       const { terminal, pty } = element;
       await triggerPtyResize(t);
