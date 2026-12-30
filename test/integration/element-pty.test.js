@@ -301,6 +301,44 @@ describe("TerminalElement PTY restart and resizing", () => {
       globalThis.assertCalledWith(write, "text");
     });
 
+    it("moves active and inactive match borders with the selected cells on the first frame", async (t) => {
+      await fitViewport();
+      const { terminal, findPalette } = element;
+      const addon = findPalette.searchAddon;
+      const cols = terminal.cols;
+      assert.ok(cols >= 16, "the terminal must fit both occurrences");
+      const text = "hit" + ".".repeat(cols - 8) + "hit";
+      await new Promise((resolve) => terminal.write(text + "\r\nend", resolve));
+      findPalette.search("hit");
+      findPalette.findNext();
+      element.flushXtermRender();
+      const rescan = t.mock.method(addon, "_highlightAllMatches");
+      const width = cols - 3;
+      element.preserveViewDuringResize(() => terminal.resize(width, terminal.rows), width);
+      const positions = () =>
+        [...terminal._core._decorationService.decorations]
+          .map(({ marker, options }) => [marker.line, options.x, options.width])
+          .sort();
+      const expected = [
+        [0, 0, 3],
+        [0, width - 2, 2],
+        [0, width - 2, 2],
+        [1, 0, 1],
+        [1, 0, 1],
+      ].sort();
+      element.flushXtermRender();
+      assert.equal(rescan.mock.callCount(), 0);
+      assert.equal(terminal.getSelection(), "hit");
+      assert.deepEqual(positions(), expected);
+      assert.equal(findPalette.resultIndex, 1);
+      await window.waitForFrames(() => rescan.mock.callCount() > 0, {
+        description: "rescan the rewrapped search results",
+      });
+      assert.equal(findPalette.resultIndex, 1);
+      assert.deepEqual(positions(), expected);
+      assert.equal(terminal.getSelection(), "hit");
+    });
+
     it("does not shrink the shell to the fit addon's minimum during an empty layout", async (t) => {
       const resize = t.mock.method(element.pty, "resize", () => {});
       const host = element.terminal.element.parentElement;

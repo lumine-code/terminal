@@ -39,7 +39,7 @@ describe("Terminal search highlights", () => {
     addon = new SearchAddon();
     terminal.loadAddon(addon);
     bindSearchLines(terminal, addon);
-    flush = bindSearchHighlights(terminal, addon, rows);
+    ({ flush } = bindSearchHighlights(terminal, addon, rows));
     addon.onDidChangeResults((event) => (results = event));
     t.after(() => {
       addon.dispose();
@@ -124,6 +124,21 @@ describe("Terminal search highlights", () => {
     assert.equal(new Set(inactive().map((item) => item.marker)).size, 2);
     assert.equal(terminal.markers.length, 0);
     assert.equal(results.resultCount, 3);
+  });
+
+  it("keeps a wrapped match when reflow drops the beginning of its logical line", async () => {
+    terminal.options.scrollback = 12;
+    await write("x".repeat(32 * 16) + "chosen\r\nend");
+    assert.ok(search("chosen"));
+    flush();
+    terminal.resize(16, 8);
+    terminal.scrollToBottom();
+    flush();
+    assert.equal(terminal.buffer.normal.getLine(0).isWrapped, true);
+    assert.deepEqual(
+      inactive().map(({ marker, options }) => [marker.line, options.x, options.width]),
+      [[terminal.buffer.normal.length - 2, 0, 6]],
+    );
   });
 
   it("coalesces jumps and cancels queued work on replacement or close", async (t) => {
