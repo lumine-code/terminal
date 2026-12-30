@@ -52,3 +52,52 @@ test("a same-position overwrite invalidates both cached text and misses", async 
   await write("\rneedle" + "x".repeat(9));
   assert.equal(engine.find("needle", 0, 0).row, 1);
 });
+
+test("keeps xterm text and search offsets for plain, padded and complex cells", async (t) => {
+  const { terminal, write, engine } = setup(t);
+  const reference = new SearchAddon();
+  terminal.loadAddon(reference);
+  const native = reference._engine;
+  const lines = [
+    "  text  ",
+    "\x1b[34mżółć Ω\x1b[0m",
+    "a\x1b[6Gb",
+    "x".repeat(19) + "界z",
+    "e\u0301 é 🐈 z",
+    "",
+    "end",
+  ];
+  await write(lines.join("\r\n"));
+  for (const cols of [20, 9, 26]) {
+    terminal.resize(cols, terminal.rows);
+    for (const e of [engine, native]) e._lineCache.initLinesCache();
+    for (let row = 0; row < terminal.buffer.active.length; row++) {
+      for (const trim of [false, true]) {
+        const entry = engine._lineCache.translateBufferLineToStringWithWrap(row, trim);
+        assert.deepEqual(entry, native._lineCache.translateBufferLineToStringWithWrap(row, trim));
+        engine._lineCache.setLineInCache(row, entry);
+      }
+      for (const col of [0, 1, 6, cols, 2 * cols])
+        assert.equal(
+          engine._bufferColsToStringOffset(row, col),
+          native._bufferColsToStringOffset(row, col),
+        );
+    }
+    for (const term of ["  ", "ŻÓŁĆ", "Ω", "🐈", "界z", "z", "end", "absent"]) {
+      assert.deepEqual(engine.find(term, 0, 0), native.find(term, 0, 0));
+      assert.deepEqual(
+        engine.findPreviousWithSelection(term),
+        native.findPreviousWithSelection(term),
+      );
+    }
+  }
+});
+
+test("a reverse miss does not allocate cell wrappers for simple rows", async (t) => {
+  const { terminal, write, engine } = setup(t);
+  await write("abcdefghij\r\n".repeat(1000));
+  const line = terminal.buffer.active.getLine(0);
+  const cells = t.mock.method(Object.getPrototypeOf(line), "getCell");
+  assert.equal(engine.findPreviousWithSelection("absent"), undefined);
+  assert.equal(cells.mock.callCount(), 0);
+});
