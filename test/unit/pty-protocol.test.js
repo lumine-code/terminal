@@ -15,6 +15,21 @@ describe("PTY message parsing", () => {
     assert.deepEqual(await messages, [{ payload: "zażółć 🙂\n" }, { type: "exit" }]);
   });
 
+  it("delivers a fragmented paste once, then handles multiple messages and a split tail", async () => {
+    const parser = parseMessages();
+    const messages = Array.fromAsync(parser);
+    const paste = { type: "write", payload: "Zażółć 🙂\n".repeat(90000) };
+    const bytes = Buffer.from(JSON.stringify(paste));
+    for (let i = 0; i < bytes.length; i += 1023) parser.write(bytes.subarray(i, i + 1023));
+    parser.write("\r");
+    parser.write('\n{"id":1}\r\n{"id":2}\n{"id":');
+    parser.end("3}");
+    const [first, ...rest] = await messages;
+    assert.equal(first.type, "write");
+    assert.ok(first.payload === paste.payload, "the entire Unicode paste should survive");
+    assert.deepEqual(rest, [{ id: 1 }, { id: 2 }, { id: 3 }]);
+  });
+
   it("skips empty lines in strict mode", async () => {
     const parser = parseMessages();
     const messages = Array.fromAsync(parser);
