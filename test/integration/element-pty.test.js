@@ -245,6 +245,22 @@ describe("TerminalElement PTY restart and resizing", () => {
     // Restoring this needs the failure surfaced by node-pty first.
   });
 
+  async function fitViewport() {
+    element.style.cssText =
+      "position:fixed;inset:0 auto auto 0;width:500px;height:260px;overflow:hidden";
+    const fit = new FitAddon();
+    fit.activate(element.terminal);
+    await window.waitForFrames(
+      () => {
+        const size = fit.proposeDimensions();
+        return size?.cols === element.terminal.cols && size.rows === element.terminal.rows;
+      },
+      { description: "fit the initial terminal viewport" },
+    );
+    element.refitTerminal();
+    return fit;
+  }
+
   // `FitAddon#proposeDimensions` measures the container with `parseInt`, so a
   // pane that is hidden or mid-collapse proposes `{ cols: NaN, rows: NaN }` —
   // its 2×1 clamp is `Math.max`, which passes NaN through. NaN also escapes
@@ -253,6 +269,19 @@ describe("TerminalElement PTY restart and resizing", () => {
   // the non-positive size, and the uncaught exception kills the worker that
   // serves every terminal in the window.
   describe("resizePtyToTerminal()", () => {
+    it("measures once and leaves a stable selection and viewport alone", async (t) => {
+      const { terminal } = element;
+      await fitViewport();
+      terminal.select(0, 0, 3);
+      const propose = t.mock.method(FitAddon.prototype, "proposeDimensions");
+      const preserve = t.mock.method(element, "preserveViewDuringResize");
+      const resize = t.mock.method(element.pty, "resize");
+      element.refitTerminal();
+      assert.equal(propose.mock.callCount(), 1);
+      assert.equal(preserve.mock.callCount(), 0);
+      assert.equal(resize.mock.callCount(), 0);
+    });
+
     it("does not shrink the shell to the fit addon's minimum during an empty layout", async (t) => {
       const resize = t.mock.method(element.pty, "resize", () => {});
       const host = element.terminal.element.parentElement;
@@ -293,24 +322,43 @@ describe("TerminalElement PTY restart and resizing", () => {
     });
   });
 
-  // ConPTY repaints the whole screen after every resize, and that repaint
-  // reaches the element as several worker messages: the erase arrives ahead of
-  // the redrawn content, so writing each chunk as it landed made the text
-  // blink out and back on every reflow. The element instead holds the output
-  // that follows a resize and writes it as one batch wrapped in DEC mode 2026
-  // (synchronized output), which xterm paints in a single frame.
+  for (const width of [500, 370]) {
+    it(`presents hidden output on the first visible layout at ${width}px`, async (t) => {
+      const { terminal } = element;
+      const fit = await fitViewport();
+      const service = terminal._core._renderService;
+      element.style.display = "none";
+      await window.waitForFrames(() => service._isPaused, {
+        description: "pause the hidden renderer",
+      });
+      const paints = [];
+      terminal.onRender(() =>
+        paints.push([terminal.cols, terminal.buffer.active.getLine(0).translateToString(true)]),
+      );
+      await new Promise((resolve) => terminal.write("hidden update", resolve));
+      assert.equal(paints.length, 0);
+      let firstLayout;
+      const observer = new ResizeObserver(([entry]) => {
+        if (entry.contentRect.width && !firstLayout) firstLayout = paints.slice();
+      });
+      t.after(() => observer.disconnect());
+      observer.observe(element.div.main);
+      element.style.width = width + "px";
+      element.style.display = "";
+      await window.waitForFrames(() => firstLayout, {
+        description: "present the restored terminal",
+      });
+      assert.deepEqual(firstLayout, [[fit.proposeDimensions().cols, "hidden update"]]);
+    });
+  }
+
   describe("resize repaint hold", () => {
-    // Shrinks the terminal's geometry so `refitTerminal()` sends a genuine PTY
-    // resize. The refit's guards (visibility, a measured content rect) settle
-    // asynchronously via observers, so keep trying briefly.
-    async function triggerPtyResize(testContext) {
-      let resize = testContext.mock.method(element.pty, "resize", () => {});
+    async function triggerPtyResize(t) {
+      await fitViewport();
+      const resize = t.mock.method(element.pty, "resize", () => {});
       element.terminal.options.fontSize += 6;
-      for (let i = 0; i < 40 && !resize.mock.callCount(); i++) {
-        element.refitTerminal();
-        if (!resize.mock.callCount()) await wait(25);
-      }
-      assert.ok(resize.mock.callCount() > 0);
+      element.refitTerminal();
+      assert.equal(resize.mock.callCount(), 1);
     }
 
     it("freezes just the scrollbar thumb while the resize repaint settles", async (t) => {
@@ -336,13 +384,22 @@ describe("TerminalElement PTY restart and resizing", () => {
     });
 
     it("writes output straight through when no resize is pending", async (testContext) => {
-      // Element creation leaves a debounced PTY resize — and so possibly a
-      // repaint hold — pending; let both settle before asserting on the
-      // direct path.
-      await wait(800);
+      await window.waitForFrames(() => !element.classList.contains("terminal--resize-settling"));
       let write = testContext.mock.method(element.terminal, "write", () => {});
       element.pty.emitter.emit("data", "plain output");
       globalThis.assertCalledWith(write, "plain output");
+    });
+
+    it("does not reattach the repaint hold when a render listener closes the session", async (t) => {
+      await triggerPtyResize(t);
+      const { terminal, pty } = element;
+      const debouncer = terminal._core._renderService._renderDebouncer;
+      const render = debouncer._renderCallback;
+      terminal.onRender(() => element.destroy());
+      terminal.refresh(0, 0);
+      pty.emitter.emit("data", "retired output");
+      assert.equal(debouncer._renderCallback, render);
+      assert.equal(element.isPtyProcessRunning(), false);
     });
 
     it("keeps a held repaint on the old side of the session reset", async (t) => {
@@ -352,22 +409,51 @@ describe("TerminalElement PTY restart and resizing", () => {
       await expectFreshOutput();
     });
 
-    it("batches the output that follows a resize into one synchronized write", async (testContext) => {
-      await triggerPtyResize(testContext);
-      let write = testContext.mock.method(element.terminal, "write", () => {});
+    it("parses immediately without painting an intermediate erased screen", async (t) => {
+      const { terminal, pty } = element;
+      const parsed = () => new Promise((resolve) => terminal.write("", resolve));
+      terminal.write("original");
+      await parsed();
+      await triggerPtyResize(t);
+      const rendered = [];
+      const line = () => terminal.buffer.active.getLine(0).translateToString(true);
+      terminal.onRender(() => rendered.push(line()));
+      pty.emitter.emit("data", "\x1b[2J\x1b[H");
+      await parsed();
+      assert.equal(line(), "");
+      // A gap longer than the ordinary quiet period must not flash blank.
+      await wait(55);
+      pty.emitter.emit("data", "replacement");
+      await window.waitForFrames(() => rendered.includes("replacement"));
+      assert.ok(!rendered.includes(""), JSON.stringify(rendered));
+    });
 
-      // The repaint arrives as separate messages: erase first, content later.
-      element.pty.emitter.emit("data", "\x1b[2J");
-      element.pty.emitter.emit("data", "repainted screen");
-      assert.equal(write.mock.callCount(), 0);
+    it("preserves split control sequences and application-owned synchronized output", async (t) => {
+      const { terminal, pty } = element;
+      await triggerPtyResize(t);
+      const parsed = () => new Promise((resolve) => terminal.write("", resolve));
+      const modes = terminal._core.coreService.decPrivateModes;
+      pty.emitter.emit("data", "\x1b[?2026hvalue\x1b[3");
+      await parsed();
+      await wait(55);
+      assert.equal(modes.synchronizedOutput, true);
+      pty.emitter.emit("data", "1mRED\x1b[?2026l");
+      await parsed();
+      const line = terminal.buffer.active.getLine(0);
+      assert.equal(line.translateToString(true), "valueRED");
+      assert.equal(line.getCell(5).getFgColor(), 1);
+      assert.equal(modes.synchronizedOutput, false);
+    });
 
-      // The batch closes on the first quiet gap in the stream.
-      for (let i = 0; i < 40 && !write.mock.callCount(); i++) await wait(25);
-      assert.equal(write.mock.callCount(), 1);
-      assert.equal(
-        write.mock.calls[0].arguments[0],
-        "\x1b[?2026h\x1b[2Jrepainted screen\x1b[?2026l",
-      );
+    it("eventually shows a deliberate clear and restores normal rendering", async (t) => {
+      const { terminal, pty } = element;
+      await triggerPtyResize(t);
+      const debouncer = terminal._core._renderService._renderDebouncer;
+      const render = debouncer._renderCallback;
+      pty.emitter.emit("data", "\x1b[2J");
+      let painted = false;
+      terminal.onRender(() => (painted = true));
+      await window.waitForFrames(() => painted && debouncer._renderCallback === render);
     });
 
     it("lets xterm yield inside a large repaint while keeping a single synchronized frame", async (t) => {
@@ -380,7 +466,7 @@ describe("TerminalElement PTY restart and resizing", () => {
       const write = t.mock.method(terminal, "write", (text, parsed) => {
         writeText(text, () => {
           parsed?.();
-          if (text.endsWith("\x1b[?2026l")) drained.resolve();
+          if (text.endsWith("end")) drained.resolve();
         });
       });
       const text = "0123456789".repeat(15000) + "\r\nend";
@@ -389,10 +475,7 @@ describe("TerminalElement PTY restart and resizing", () => {
       await drained.promise;
       const parts = globalThis.callArgs(write);
       assert.ok(parts.every(([part]) => part.length <= 8192));
-      assert.equal(
-        parts.map(([part]) => part).join(""),
-        "\x1b[?2026h\x1b[2J" + text + "\x1b[?2026l",
-      );
+      assert.equal(parts.map(([part]) => part).join(""), "\x1b[2J" + text);
       assert.equal(pause.mock.callCount(), 1);
       assert.equal(resume.mock.callCount(), 1);
     });

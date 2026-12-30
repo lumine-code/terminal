@@ -35,7 +35,7 @@ test("forwards short prompts immediately and checks progress across many small w
 test("a single oversized redraw drains in order even if the PTY exits mid-batch", (t) => {
   const { output, writes, pty } = session(t);
   const chunks = ["before", "x".repeat(512 * 1024), "after"];
-  output.writeBatch(chunks);
+  for (const chunk of chunks) output.write(chunk);
   output.write("more");
   assert.equal(pty.pause.mock.callCount(), 1);
   pty.destroyed = true;
