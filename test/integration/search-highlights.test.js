@@ -5,6 +5,8 @@ const { SearchAddon } = require("@xterm/addon-search");
 const { writeOutput } = require("../element-fixture");
 const { activatePackage, wait } = require("../helpers");
 const TerminalRows = require("../../lib/terminal-rows");
+const { bindSearchLines } = require("../../lib/search-lines");
+const { resumeTerminalView } = require("../../lib/window-binding");
 const { bindSearchHighlights } = require("../../lib/search-highlights");
 
 const decorations = {
@@ -36,6 +38,7 @@ describe("Terminal search highlights", () => {
     rows = new TerminalRows(terminal);
     addon = new SearchAddon();
     terminal.loadAddon(addon);
+    bindSearchLines(terminal, addon);
     flush = bindSearchHighlights(terminal, addon, rows);
     addon.onDidChangeResults((event) => (results = event));
     t.after(() => {
@@ -184,6 +187,81 @@ describe("Terminal search highlights", () => {
     addon.clearDecorations();
     assert.equal(terminal.markers.length, 0);
     assert.equal([...terminal._core._decorationService.decorations].length, 0);
+  });
+
+  it("removes a stale match before paint and leaves a new manual selection alone", async () => {
+    await write("match old match");
+    search("match");
+    flush();
+    await write("\rxxxxx old match");
+    flush();
+    assert.deepEqual(
+      inactive().map((item) => item.options.x),
+      [10],
+    );
+    assert.equal(terminal.getSelection(), "");
+    terminal.select(6, 0, 3);
+    await window.waitForFrames(() => results.resultCount === 1, {
+      description: "rescan the updated progress row",
+    });
+    assert.equal(terminal.getSelection(), "old");
+    assert.equal(results.resultIndex, -1);
+    search("match");
+    flush();
+    assert.equal(terminal.getSelection(), "match");
+    assert.equal(terminal.getSelectionPosition().start.x, 10);
+  });
+
+  it("removes both halves of a wrapped match when only its tail changes", async () => {
+    await write(".".repeat(30) + "match");
+    search("match");
+    flush();
+    assert.equal(inactive().length, 2);
+    await write("\r---");
+    flush();
+    assert.equal(inactive().length, 0);
+    assert.equal(terminal.hasSelection(), false);
+  });
+
+  it("does not reinstate the selection when a user types over a pending refresh", async () => {
+    await write("match");
+    search("match");
+    flush();
+    await write(" match");
+    terminal.input("x");
+    assert.equal(terminal.hasSelection(), false);
+    await window.waitForFrames(() => results.resultCount === 2, {
+      description: "update matches after user input",
+    });
+    assert.equal(terminal.hasSelection(), false);
+    assert.equal(results.resultIndex, -1);
+  });
+
+  it("does no hidden search work and refreshes the first visible layout", async (t) => {
+    await write("match then plain");
+    search("match");
+    flush();
+    host.style.display = "none";
+    const service = terminal._core._renderService;
+    await window.waitForFrames(() => service._isPaused, {
+      description: "pause the hidden search view",
+    });
+    const register = t.mock.method(terminal, "registerDecoration");
+    const scan = t.mock.method(addon, "_highlightAllMatches");
+    await write("\rplain then match");
+    await wait(240);
+    assert.equal(scan.mock.callCount(), 0);
+    assert.equal(register.mock.callCount(), 0);
+    host.style.display = "";
+    resumeTerminalView(terminal);
+    flush();
+    assert.equal(scan.mock.callCount(), 1);
+    assert.deepEqual(
+      inactive().map((item) => item.options.x),
+      [11],
+    );
+    assert.equal(terminal.getSelection(), "match");
+    assert.equal(terminal.getSelectionPosition().start.x, 11);
   });
 
   it("cancels the addon's pending update before it can erase a new selection", async (t) => {
