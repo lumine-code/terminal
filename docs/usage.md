@@ -30,6 +30,10 @@ Alt reveals links on every platform. While it is held, a link under the mouse is
 
 The terminal keeps 10,000 lines of scrollback by default; adjust **Scrollback** in the package settings.
 
+When you drag a pane or dock divider, the terminal keeps its current line breaks until you release the divider. The right edge can be clipped during the drag. This keeps a temporary narrow width from pushing older output out of the scrollback. The height adjusts as you drag.
+
+Set `editor.softWrapDebounceInterval` to `0` to rewrap while dragging. This editor setting also affects text editors. With live wrapping, even a temporary change can evict older rows from a full scrollback.
+
 ## Images
 
 The terminal draws images written with SIXEL or iTerm's inline image protocol in place, so `imgcat`, `chafa` and matplotlib's sixel backend render in the terminal instead of opening a window. Turn it off under **Inline Images**, and cap how much memory each terminal spends on decoded images under **Inline Image Memory Limit** — past the cap the oldest images are dropped and leave a placeholder in the scrollback.
