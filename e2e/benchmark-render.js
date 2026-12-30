@@ -6,7 +6,16 @@ const { openLumine, closeLumine, openTerminal, waitForShellToSettle } = require(
 
 const echo = String.raw`
 process.stdin.setRawMode(true);
-process.stdin.on("data", data => process.stdout.write("\r\x1b[2K" + data));
+// A PTY read can split an update or contain several updates.
+let pending = "";
+process.stdin.on("data", data => {
+  pending += data;
+  let end;
+  while ((end = pending.indexOf("!")) !== -1) {
+    process.stdout.write("\r\x1b[2K" + pending.slice(0, end + 1));
+    pending = pending.slice(end + 1);
+  }
+});
 process.stdout.write("ready");
 `;
 
