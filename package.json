@@ -43,6 +43,7 @@
     "test:integration": "lumine --test test/integration",
     "test:e2e": "playwright test",
     "benchmark:render": "node e2e/benchmark-render.js",
+    "benchmark:history": "node e2e/benchmark-render.js --history",
     "build:ligatures": "node scripts/build-ligatures-addon.js",
     "check:ligatures": "node scripts/build-ligatures-addon.js --check",
     "lint": "npm run check:ligatures && eslint . --max-warnings 0",

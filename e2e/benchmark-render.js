@@ -235,6 +235,78 @@ async function capture(page) {
   };
 }
 
+// Check the first rendered rows, not just how quickly resize() returns.
+// The first narrowing can trim older output; the selected tail must survive.
+async function measureHistory() {
+  const { element, fit, base, wait, frame, write } = window.renderProbe;
+  const { terminal } = element;
+  fit(base);
+  const wide = terminal.cols;
+  terminal.options.scrollback = 100000;
+  const results = [];
+  for (const kind of ["wrapped", "short"]) {
+    terminal.reset();
+    const suffix = kind === "short" ? "" : "x".repeat(Math.floor(wide * 0.9) - 9);
+    const lines = Array.from(
+      { length: 100000 },
+      (_, i) => "id-" + String(i).padStart(6, "0") + suffix,
+    );
+    await write(lines.join("\r\n") + "\r\n");
+    if (terminal.buffer.active.length !== 100001) throw new Error("Unexpected initial history");
+    terminal.scrollToLine(96000);
+    terminal.select(0, 96003, 9);
+    await wait(500);
+    for (let i = 0; i < 6; i++) {
+      for (const direction of ["shrink", "grow"]) {
+        const before = terminal.cols;
+        let first;
+        const listener = terminal.onRender(() => {
+          if (first) return;
+          const buffer = terminal.buffer.active;
+          first = {
+            time: performance.now(),
+            cols: terminal.cols,
+            rows: buffer.length,
+            top: buffer.getLine(buffer.viewportY)?.translateToString(true).slice(0, 9),
+            selection: terminal.getSelection(),
+          };
+        });
+        const start = performance.now();
+        try {
+          fit(direction === "shrink" ? Math.floor(base / 2) : base);
+          await frame();
+        } finally {
+          listener.dispose();
+        }
+        if (
+          !document.hasFocus() ||
+          !first ||
+          first.cols === before ||
+          first.top !== "id-096000" ||
+          first.selection !== "id-096003" ||
+          (direction === "grow" && first.cols !== wide)
+        ) {
+          throw new Error(
+            "Incorrect first history frame " + JSON.stringify({ kind, direction, first }),
+          );
+        }
+        results.push({
+          kind,
+          direction,
+          before,
+          after: first.cols,
+          rows: first.rows,
+          paintMs: first.time - start,
+          frameMs: performance.now() - start,
+        });
+        // Include a longer pause so the last grow can run after compaction.
+        await wait(i === 5 && direction === "shrink" ? 1500 : 220);
+      }
+    }
+  }
+  return results;
+}
+
 async function main() {
   const temporaryBase = path.resolve(__dirname, "..", "..", ".dev");
   await fs.mkdir(temporaryBase, { recursive: true });
@@ -269,6 +341,15 @@ async function main() {
     await checkFocus(instance);
     report.capture = await capture(page);
     await checkFocus(instance);
+    if (process.argv.includes("--history")) {
+      const results = await page.evaluate(measureHistory);
+      await checkFocus(instance);
+      report.history = results.map(({ paintMs, frameMs, ...sample }) => ({
+        ...sample,
+        paintMs: +paintMs.toFixed(2),
+        frameMs: +frameMs.toFixed(2),
+      }));
+    }
   } finally {
     await closeLumine(instance);
   }
