@@ -70,6 +70,7 @@ async function setup(t, text, options = {}) {
     resizeTerminal(a.terminal, cols, rows);
     b.terminal.resize(cols, rows);
     assert.equal(Object.hasOwn(a.buffer, "_reflowSmaller"), false);
+    assert.equal(Object.hasOwn(a.buffer, "_reflowLarger"), false);
     assert.equal(Object.hasOwn(a.buffer, "resize"), false);
     assertSameBuffer(a.terminal, b.terminal);
     assert.deepEqual(a.events, b.events);
@@ -151,7 +152,7 @@ for (const [name, text, cols, rows] of [
   ["a wide glyph at a later boundary", "x".repeat(31) + "界", 16, 12],
   ["simultaneous height change", "text", 24, 14],
 ]) {
-  test("leaves " + name + " to xterm", async (t) => {
+  test("matches xterm for " + name, async (t) => {
     const { resize } = await setup(
       t,
       history(1200, (i) => (i === 800 ? text : "x".repeat(29))),
@@ -204,6 +205,56 @@ test("restores the original resize method after a failed resize", async (t) => {
   assert.throws(() => resizeTerminal(a.terminal, 24, 12), /cancelled/);
   assert.equal(a.buffer._reflowSmaller, native);
   assert.equal(Object.hasOwn(a.buffer, "_reflowSmaller"), false);
+});
+
+test("a partial join only grows retained rows and leaves the next group intact", async (t) => {
+  const text = history(1000, (i) => "x".repeat(215) + String(i).padStart(3, "0")) + "\r\ntail";
+  const { a, resize } = await setup(t, text, { scrollback: 14000 });
+  const first = a.buffer.lines.get(0);
+  const third = a.buffer.lines.get(2);
+  const discarded = t.mock.method(a.buffer.lines.get(3), "resize");
+  resize(80);
+  assert.equal(discarded.mock.callCount(), 0);
+  assert.equal(a.buffer.lines.length, 3001);
+  assert.ok(a.buffer.lines.get(0) === first, "group head");
+  assert.ok(a.buffer.lines.get(2) === third, "last surviving continuation");
+  assert.equal(third.translateToString(true), "x".repeat(55) + "000");
+  resize(39);
+  resize(57);
+  resize(80);
+});
+
+test("reflows without dropping rows when a partial join only moves cells", async (t) => {
+  const text = history(2300, (i) => "abc".repeat(28) + i) + "\r\ntail";
+  const { a, resize } = await setup(t, text, { scrollback: 6000 });
+  resize(53);
+  assert.equal(a.buffer.lines.length, 4601);
+  assert.deepEqual(a.events, []);
+  resize(48);
+});
+
+test("retains mixed wide glyphs and attributes across multiple padded boundaries", async (t) => {
+  const chunk = "\x1b[4:3;31m" + "a".repeat(47) + "界" + "b\u0301".repeat(28) + "🐈" + "\x1b[0m";
+  const { resize } = await setup(t, history(850, (i) => chunk.repeat(3) + i) + "\r\ntail", {
+    scrollback: 18000,
+  });
+  resize(21);
+  resize(64);
+  resize(83);
+  resize(48);
+});
+
+test("a cleared final continuation does not consume the next hard line", async (t) => {
+  const { a, b, resize } = await setup(
+    t,
+    history(1500, (i) => "X".repeat(143) + i),
+    { scrollback: 15000 },
+  );
+  for (const { buffer } of [a, b]) buffer.lines.get(8).fill(buffer.getNullCell());
+  assert.equal(a.buffer.lines.get(8).isWrapped, true);
+  assert.equal(a.buffer.lines.get(9).isWrapped, false);
+  resize(36);
+  resize(63);
 });
 
 test("widening reuses the head of each group without expanding discarded continuations", async (t) => {
@@ -295,4 +346,44 @@ test("removes the widening adapter after a failed resize", async (t) => {
   assert.throws(() => resizeTerminal(a.terminal, 80, 12), /cancelled/);
   assert.equal(a.buffer.resize, native);
   assert.equal(Object.hasOwn(a.buffer, "resize"), false);
+});
+
+test("keeps the surviving suffix of one very long line with frequent wide glyph breaks", async (t) => {
+  const terminal = new Terminal({ cols: 48, rows: 12, scrollback: 5000 });
+  t.after(() => {
+    cancelReflowCleanup(terminal);
+    terminal.dispose();
+  });
+  const text = "x界".repeat(72000);
+  await write(terminal, text + "\r\ntail");
+  resizeTerminal(terminal, 5, 12);
+  const buffer = terminal.buffer.normal;
+  assert.equal(buffer.length, 5012);
+  const read = () =>
+    Array.from({ length: buffer.length - 1 }, (_, i) =>
+      buffer.getLine(i).translateToString(true),
+    ).join("");
+  // Every three repeats occupy two rows, "x界x" (one padding cell)
+  // and "界x界". The oldest surviving row is the second of a pair.
+  const suffix = "界x界" + "x界".repeat(2505 * 3);
+  assert.equal(buffer.getLine(0).isWrapped, true);
+  assert.equal(read(), suffix);
+  resizeTerminal(terminal, 9, 12);
+  assert.equal(read(), suffix);
+  assert.equal(buffer.getLine(buffer.length - 1).translateToString(true), "tail");
+  await write(terminal, "!");
+  assert.equal(buffer.getLine(buffer.length - 1).translateToString(true), "tail!");
+});
+
+test("restores the padding after a wide glyph clipped while its group held the cursor", async (t) => {
+  const { a, b, resize } = await setup(t, "a\r\n".repeat(4200) + "xxxxxabc界", {
+    cols: 5,
+    scrollback: 5000,
+  });
+  resize(4);
+  const clipped = a.buffer.lines.get(4201);
+  assert.equal(clipped.getTrimmedLength(), 5);
+  await Promise.all([a, b].map(({ terminal }) => write(terminal, "\r\ntail")));
+  resize(12);
+  assert.equal(a.buffer.lines.get(4200).getWidth(8), 1);
 });

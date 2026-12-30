@@ -109,6 +109,48 @@ describe("Terminal layout resize sessions", () => {
     assert.equal(resize.mock.callCount(), 4);
   });
 
+  it("preserves a selection across the original boundary when a long line stays wrapped", async (t) => {
+    terminal.options.scrollback = 6500;
+    const cols = initial.cols;
+    const line = (i) =>
+      (
+        String(i)
+          .padStart(4, "0")
+          .padEnd(cols - 3, "x") +
+        "marker-" +
+        i
+      ).padEnd(19 * cols + 9, "y");
+    await writeOutput(
+      terminal,
+      Array.from({ length: 300 }, (_, i) => line(i)).join("\r\n") + "\r\n",
+    );
+    assert.equal(terminal.buffer.active.length, 6001);
+    terminal.scrollToLine(5600);
+    terminal.select(cols - 3, 5600, 10);
+    await new Promise(requestAnimationFrame);
+    const current = () => {
+      const b = terminal.buffer.active;
+      return [
+        terminal.cols,
+        b.getLine(b.viewportY).translateToString(true).slice(0, 4),
+        terminal.getSelection(),
+      ];
+    };
+    assert.deepEqual(current(), [cols, "0280", "marker-280"]);
+    const frames = [];
+    terminal.onRender(() => frames.push(current()));
+    for (const width of [330, 510, 640, 420, 640]) {
+      const session = begin(t, true);
+      element.style.width = width + "px";
+      const target = fit.proposeDimensions();
+      frames.length = 0;
+      session.dispose();
+      assert.deepEqual(frames, [[target.cols, "0280", "marker-280"]]);
+      await new Promise(requestAnimationFrame);
+      assert.deepEqual(current(), frames[0]);
+    }
+  });
+
   it("uses the last release width before the observer and paints it once across overlapping sessions", async (t) => {
     const drag = begin(t, true);
     const animation = begin(t);
