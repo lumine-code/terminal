@@ -284,7 +284,22 @@ test("keeps batched cells independent across partial joins, native resizes and r
   const text = history(4350, (i) => "line" + i + "-" + "a".repeat(32));
   const { a, b, resize } = await setup(t, text, { scrollback: 9000 });
   resize(24);
-  const one = a.buffer.lines.get(1)._data;
+  const row = a.buffer.lines.get(1);
+  const native = b.buffer.lines.get(1);
+  assert.ok(
+    Object.getPrototypeOf(row) === Object.getPrototypeOf(native),
+    "native BufferLine prototype",
+  );
+  assert.deepEqual(
+    Object.keys(row)
+      .filter((key) => typeof row[key] !== "function")
+      .sort(),
+    Object.keys(native).sort(),
+  );
+  assert.equal(row.isWrapped, true);
+  assert.ok(row._combined !== a.buffer.lines.get(3)._combined, "independent combined glyphs");
+  assert.ok(row._extendedAttrs !== a.buffer.lines.get(3)._extendedAttrs, "independent attributes");
+  const one = row._data;
   const two = a.buffer.lines.get(3)._data;
   assert.ok(one.buffer === two.buffer, "two continuations share an allocation");
   assert.ok(Math.abs(one.byteOffset - two.byteOffset) >= one.byteLength, "no overlapping cells");
