@@ -126,6 +126,43 @@ describe("Pty", () => {
       assert.equal(session.host.destroyed, false);
     });
 
+    it("acknowledges checkpoints only on their own session after delivery and parser pause", async (t) => {
+      const first = new Pty();
+      const second = new Pty();
+      await Promise.all([first.booted(), second.booted()]);
+      const host = t.mock.method(first.host, "send", () => {});
+      first.onData(() => first.pause());
+      const send = (session, checkpoint) =>
+        first.process.stdout.emit("data", {
+          type: "data",
+          id: session.id,
+          payload: "text",
+          checkpoint,
+        });
+      send(second);
+      send(first, 1);
+      send(second, 2);
+      assert.deepEqual(globalThis.callArgs(host), [
+        [{ type: "pause", payload: null, id: first.id }],
+        [{ type: "ack", payload: 1, id: first.id }],
+        [{ type: "ack", payload: 2, id: second.id }],
+      ]);
+    });
+
+    it("does not acknowledge output on a route retired by its data callback", async (t) => {
+      const session = new Pty();
+      await session.booted();
+      const host = t.mock.method(session.host, "send", () => {});
+      session.onData(() => session.kill());
+      session.process.stdout.emit("data", {
+        id: session.id,
+        type: "data",
+        payload: "a",
+        checkpoint: 1,
+      });
+      assert.equal(host.mock.callCount(), 0);
+    });
+
     it("runs every session on one worker by default", async () => {
       let first = new Pty();
       let second = new Pty();
