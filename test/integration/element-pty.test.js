@@ -282,6 +282,25 @@ describe("TerminalElement PTY restart and resizing", () => {
       assert.equal(resize.mock.callCount(), 0);
     });
 
+    it("keeps copy-on-select user-driven while fitting the renderer", async (t) => {
+      await fitViewport();
+      const { terminal } = element;
+      const write = t.mock.method(lumine.clipboard, "write", () => {});
+      lumine.config.set("terminal.behavior.copyTextOnSelect", true);
+      await new Promise((resolve) => terminal.write("saved text\r\n".repeat(220), resolve));
+      terminal.select(0, 100, 5);
+      assert.equal(write.mock.callCount(), 1);
+      const read = t.mock.method(terminal, "getSelection");
+      element.preserveViewDuringResize(() => terminal.resize(8, terminal.rows + 1), 8);
+      element.preserveViewDuringResize(() => terminal.resize(20, terminal.rows), 20);
+      assert.equal(read.mock.callCount(), 0);
+      assert.equal(write.mock.callCount(), 1);
+      assert.equal(terminal.getSelection(), "saved");
+      terminal.select(6, 100, 4);
+      assert.equal(write.mock.callCount(), 2);
+      globalThis.assertCalledWith(write, "text");
+    });
+
     it("does not shrink the shell to the fit addon's minimum during an empty layout", async (t) => {
       const resize = t.mock.method(element.pty, "resize", () => {});
       const host = element.terminal.element.parentElement;
