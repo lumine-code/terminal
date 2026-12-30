@@ -201,6 +201,23 @@ describe("TerminalElement addons", () => {
         assert.deepEqual(order, ["dispose", "lose-context"]);
       });
 
+      it("keeps extra sessions on DOM and reuses a released WebGL slot", async (t) => {
+        stubWebglContext(t);
+        const first = await createElement(t);
+        for (let i = 1; i < 16; i++) await createElement(t);
+        const count = () =>
+          Terminal.prototype.loadAddon.mock.calls.filter(
+            ({ arguments: args }) => args[0] instanceof WebglAddon,
+          ).length;
+        assert.equal(count(), 16);
+        const extra = await createElement(t);
+        assert.equal(count(), 16);
+        assert.ok(extra.terminal.element.querySelector(".xterm-rows"));
+        first.destroy();
+        await createElement(t);
+        assert.equal(count(), 17);
+      });
+
       it("does not lose an already-lost context again", async (testContext) => {
         let { context } = stubWebglContext(testContext);
         await createElement(testContext);

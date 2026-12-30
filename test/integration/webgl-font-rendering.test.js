@@ -183,6 +183,39 @@ describe("Terminal font rendering", () => {
     }
   });
 
+  it("restores text and selection on the first frame after WebGL loss", async () => {
+    await write(terminal, "keep me");
+    terminal.select(0, 0, 4);
+    await render(terminal);
+    const gl = webgl?.addon._renderer._gl;
+    const loss = gl?.getExtension("WEBGL_lose_context");
+    if (gl) {
+      if (loss) {
+        let notified = false;
+        gl.canvas.addEventListener(
+          "webglcontextlost",
+          () => {
+            notified = true;
+          },
+          { once: true },
+        );
+        loss.loseContext();
+        await window.waitForFrames(() => notified, {
+          description: "lose the live terminal WebGL context",
+        });
+      } else {
+        gl.canvas.dispatchEvent(new Event("webglcontextlost"));
+      }
+      assert.equal(webgl.addon, undefined);
+      await new Promise(requestAnimationFrame);
+    }
+    assert.ok(terminal.element.querySelector(".xterm-rows").textContent.includes("keep me"));
+    assert.equal(terminal.getSelection(), "keep");
+    await write(terminal, "!");
+    await render(terminal);
+    assert.ok(terminal.element.querySelector(".xterm-rows").textContent.includes("keep me!"));
+  });
+
   it("keeps a second terminal rendering after its peer is disposed", async () => {
     const atlas = await expectRenderedFonts();
     const secondContainer = document.createElement("div");

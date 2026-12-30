@@ -51,3 +51,5 @@ Shell integration is enabled by default. Change **Enable Shell Integration** in 
 ## Appearance
 
 The terminal derives its colors from the active UI theme by default — it sits in a dock, so it takes panel colors and blends with the surrounding chrome. It draws with a WebGL renderer that falls back to xterm's DOM renderer. Override any color by redefining its CSS custom property (for example `--terminal-color-red`) in your `styles.css`. Coding-font ligatures such as `==` and `>=` can be enabled in settings.
+
+Up to 16 terminals per window can start with WebGL. Additional terminals use the DOM renderer. If a WebGL context is lost, the terminal switches to DOM rendering with the same shell, scrollback and selection. Closing a WebGL terminal frees a slot for a new session.
