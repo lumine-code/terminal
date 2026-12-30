@@ -244,17 +244,27 @@ async function measureHistory() {
   const wide = terminal.cols;
   terminal.options.scrollback = 100000;
   const results = [];
-  for (const kind of ["wrapped", "short"]) {
+  const id = (i) => "id-" + String(i).padStart(6, "0");
+  for (const [kind, span, tail] of [
+    ["wrapped", 1, Math.floor(wide * 0.9)],
+    ["short", 1, 9],
+    ["threeRows", 3, Math.floor(wide * 0.7)],
+    ["twentyRows", 20, Math.floor(wide * 0.2)],
+  ]) {
     terminal.reset();
-    const suffix = kind === "short" ? "" : "x".repeat(Math.floor(wide * 0.9) - 9);
-    const lines = Array.from(
-      { length: 100000 },
-      (_, i) => "id-" + String(i).padStart(6, "0") + suffix,
-    );
+    const length = (span - 1) * wide + tail;
+    const lines = Array.from({ length: Math.floor(100000 / span) }, (_, i) => {
+      if (span === 1) return id(i).padEnd(length, "x");
+      // The selected marker straddles the original wrap boundary.
+      return (id(i).padEnd(wide - 4, "x") + "at-" + String(i).padStart(6, "0")).padEnd(length, "y");
+    });
     await write(lines.join("\r\n") + "\r\n");
-    if (terminal.buffer.active.length !== 100001) throw new Error("Unexpected initial history");
+    if (terminal.buffer.active.length !== lines.length * span + 1)
+      throw new Error("Unexpected initial history");
+    const top = 96000 / span;
+    const selected = span === 1 ? id(96003) : "at-" + String(top).padStart(6, "0");
     terminal.scrollToLine(96000);
-    terminal.select(0, 96003, 9);
+    terminal.select(span === 1 ? 0 : wide - 4, span === 1 ? 96003 : 96000, 9);
     await wait(500);
     for (let i = 0; i < 6; i++) {
       for (const direction of ["shrink", "grow"]) {
@@ -282,8 +292,8 @@ async function measureHistory() {
           !document.hasFocus() ||
           !first ||
           first.cols === before ||
-          first.top !== "id-096000" ||
-          first.selection !== "id-096003" ||
+          first.top !== id(top) ||
+          first.selection !== selected ||
           (direction === "grow" && first.cols !== wide)
         ) {
           throw new Error(

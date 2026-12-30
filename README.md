@@ -99,7 +99,7 @@ The first pass reports 32 updates each for plain output, synchronized output and
 
 A second pass captures Chromium frames during a split erase and redraw. Two color probes must switch together and stay on the new image. A missing marker, blank, mixed or stale capture fails the run. Compare the capture interval with `cadenceMs` since Chromium may sample fewer frames than the display presents. Timing has no CI threshold.
 
-Use `npm run benchmark:history` to append a 100,000-line resize test. It checks the first painted line and the selected text across six narrowing and widening cycles for both short and wrapping output. Each sample records time through the first correct xterm render (`paintMs`) and through the next animation callback (`frameMs`). The last widening follows a 1.5 second pause to allow idle memory compaction.
+Use `npm run benchmark:history` to append a resize test with about 100,000 screen rows. It checks the first painted line and the selected text across six narrowing and widening cycles. Alongside short lines and lines that wrap only when narrowed, it exercises lines that already span three or twenty rows, with a selection across the original wrap boundary. Each sample records time through the first correct xterm render (`paintMs`) and through the next animation callback (`frameMs`). The last widening follows a 1.5 second pause to allow idle memory compaction.
 
 ## Contributing
 
