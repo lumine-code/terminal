@@ -120,7 +120,7 @@ describe("Terminal CSS theme values", () => {
   });
 
   it("falls back for invalid base colors and leaves undefined ANSI entries to xterm", () => {
-    const reader = require("../../lib/theme-color-reader")();
+    const readThemeColors = require("../../lib/theme-color-reader");
     sheet = lumine.styles.addStyleSheet(
       `:root {
       --terminal-background-color: 20px;
@@ -129,12 +129,8 @@ describe("Terminal CSS theme values", () => {
     }`,
       { priority: 2 },
     );
-    try {
-      assert.equal(themes.getTheme().background, "rgb(12, 23, 34)");
-      assert.equal(themes.getTheme().black, undefined);
-      assert.equal(reader.read("--missing-terminal-color"), undefined);
-    } finally {
-      reader.destroy();
-    }
+    assert.equal(themes.getTheme().background, "rgb(12, 23, 34)");
+    assert.equal(themes.getTheme().black, undefined);
+    assert.equal(readThemeColors({ missing: "--missing-terminal-color" }).missing, undefined);
   });
 });

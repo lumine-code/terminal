@@ -189,7 +189,48 @@ describe("TerminalElement lifecycle", () => {
     });
   });
 
+  it("searches a prefilled query once and clears highlights on toggle", async (t) => {
+    const palette = element.findPalette;
+    const next = t.mock.method(palette.searchAddon, "findNext", () => true);
+    const clear = t.mock.method(palette.searchAddon, "clearDecorations");
+    await element.showFind("example");
+    assert.equal(next.mock.callCount(), 1);
+    assert.equal(palette.refs.search.getText(), "example");
+    await palette.toggle();
+    assert.equal(clear.mock.callCount(), 1);
+    assert.equal(palette.visible, false);
+  });
+
+  it("does not revive a pending search after it closes", async (t) => {
+    const palette = element.findPalette;
+    const next = t.mock.method(palette.searchAddon, "findNext", () => true);
+    const opening = element.showFind("old");
+    await palette.hide();
+    await opening;
+    assert.equal(next.mock.callCount(), 0);
+    await element.showFind("new");
+    assert.equal(next.mock.callCount(), 1);
+    assert.equal(next.mock.calls[0].arguments[0], "new");
+  });
+
   describe("updateTheme()", () => {
+    it("keeps the initial atlas and shares colors only within a theme notification", async (t) => {
+      const other = await createElement(t, "terminal://second-theme/");
+      const flush = t.mock.method(element, "flushXtermRender");
+      const palettes = new Map();
+      element.updateTheme(palettes);
+      assert.equal(flush.mock.callCount(), 0);
+      assert.equal(palettes.size, 1);
+      const style = t.mock.method(window, "getComputedStyle");
+      const rootReads = () =>
+        style.mock.calls.filter(({ arguments: args }) => args[0] === document.documentElement)
+          .length;
+      other.updateTheme(palettes);
+      assert.equal(rootReads(), 0);
+      other.updateTheme(new Map());
+      assert.equal(rootReads(), 1);
+    });
+
     it("uses the current theme after a delayed shell environment loads", async (t) => {
       lumine.config.set("terminal.appearance.theme", "Base16 Tomorrow Dark");
       const other = await createUnstartedElement(t, "terminal://waiting-for-environment/");
