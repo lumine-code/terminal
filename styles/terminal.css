@@ -217,7 +217,11 @@ lumine-pane
 /* Shell-integration (OSC 133) command markers: a slim bar in the left gutter of
    each command's prompt row, tinted red when that command exited non-zero. */
 .terminal-command-decoration {
-  width: 3px !important;
+  position: absolute;
+  left: 0;
+  width: 3px;
+  z-index: 6;
+  pointer-events: none;
   background-color: var(--terminal-color-green);
   opacity: 0.75;
 }
