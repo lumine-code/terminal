@@ -14,11 +14,11 @@ function getElectronPath() {
   return require(path.join(LUMINE_ROOT, "node_modules", "electron"));
 }
 
-async function openLumine() {
+async function openLumine({ temporaryBase = os.tmpdir() } = {}) {
   // Keep both the editor state and shell dotfiles isolated from the account
   // running the test. The package link is the same packages-dev setup used
   // while developing Lumine packages locally.
-  const temporaryRoot = await fs.promises.mkdtemp(path.join(os.tmpdir(), "terminal-e2e-"));
+  const temporaryRoot = await fs.promises.mkdtemp(path.join(temporaryBase, "terminal-e2e-"));
   const lumineHome = path.join(temporaryRoot, "lumine-home");
   const shellHome = path.join(temporaryRoot, "shell-home");
   const packagesDev = path.join(lumineHome, "packages-dev");

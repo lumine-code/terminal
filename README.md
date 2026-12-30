@@ -91,6 +91,14 @@ The terminal treats CSS custom properties on `:root` as the source of truth for 
 - `mcp.bridge`: consumed to pass this window's bridge address to terminal processes.
 - `tree-view.selection`: consumed to find the working directory for a clicked tree entry or the current tree selection.
 
+## Rendering benchmark
+
+Run `npm run benchmark:render` with a built sibling Lumine checkout and a visible desktop. Keep the editor window focused. The benchmark opens a temporary profile, uses a local Node echo process and removes the profile when it closes. It needs no external services.
+
+The first pass reports 32 updates each for plain output, synchronized output and input echoed by a real PTY. The two output streams enter through the PTY data listener. The benchmark intercepts shell resize requests to keep operating system redraws out of those samples. Compare `shown` with `sent` before reading the latency percentiles. `delayMs` ends at xterm's render event for a visible update. `paintGapMs` measures the gaps between those updates. `frameMs` and `missed` describe animation callbacks separately.
+
+A second pass captures Chromium frames during a split erase and redraw. Two color probes must switch together and stay on the new image. A missing marker, blank, mixed or stale capture fails the run. Compare the capture interval with `cadenceMs` since Chromium may sample fewer frames than the display presents. Timing has no CI threshold.
+
 ## Contributing
 
 Got ideas to make this package better, found a bug, or want to help add new features? Just drop your thoughts on GitHub. Any feedback is welcome!
