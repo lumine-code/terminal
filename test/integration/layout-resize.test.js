@@ -75,6 +75,40 @@ describe("Terminal layout resize sessions", () => {
     assert.equal(terminal.getSelection(), "0122");
   });
 
+  it("shows the selected tail of a large history on the first frame in both directions", async (t) => {
+    terminal.options.scrollback = 9000;
+    const suffix = "x".repeat(initial.cols - 14);
+    await writeOutput(
+      terminal,
+      Array.from({ length: 5000 }, (_, i) => String(i).padStart(4, "0") + suffix).join("\r\n") +
+        "\r\n",
+    );
+    terminal.scrollToLine(4500);
+    terminal.select(0, 4502, 4);
+    await new Promise(requestAnimationFrame);
+    const current = () => {
+      const buffer = terminal.buffer.active;
+      return [
+        terminal.cols,
+        buffer.getLine(buffer.viewportY).translateToString(true).slice(0, 4),
+        terminal.getSelection(),
+      ];
+    };
+    const paints = [];
+    terminal.onRender(() => paints.push(current()));
+    for (const width of [380, 640, 365, 640]) {
+      const drag = begin(t, true);
+      element.style.width = width + "px";
+      const { cols } = fit.proposeDimensions();
+      paints.length = 0;
+      drag.dispose();
+      assert.deepEqual(paints, [[cols, "4500", "4502"]]);
+      await new Promise(requestAnimationFrame);
+      assert.deepEqual(current(), [cols, "4500", "4502"]);
+    }
+    assert.equal(resize.mock.callCount(), 4);
+  });
+
   it("uses the last release width before the observer and paints it once across overlapping sessions", async (t) => {
     const drag = begin(t, true);
     const animation = begin(t);

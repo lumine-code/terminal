@@ -1,7 +1,8 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { Terminal } = require("@xterm/xterm");
-const { resizeTerminal } = require("../../lib/terminal-reflow");
+const { setTimeout: wait } = require("node:timers/promises");
+const { resizeTerminal, cancelReflowCleanup } = require("../../lib/terminal-reflow");
 
 const write = (terminal, data) => new Promise((resolve) => terminal.write(data, resolve));
 
@@ -48,12 +49,16 @@ async function setup(t, text, options = {}) {
       scrollback: 1200,
       ...options,
     });
-    t.after(() => terminal.dispose());
+    t.after(() => {
+      cancelReflowCleanup(terminal);
+      terminal.dispose();
+    });
     await write(terminal, text);
     const buffer = terminal._core.buffers.normal;
     const events = [];
     buffer.lines.onInsert(({ index, amount }) => events.push([index, amount]));
     buffer.lines.onTrim((count) => events.push([count]));
+    buffer.lines.onDelete(({ index, amount }) => events.push(["delete", index, amount]));
     const markers = [0, 30, 800, buffer.ybase].map((row) =>
       terminal.registerMarker(row - buffer.y - buffer.ybase),
     );
@@ -65,6 +70,7 @@ async function setup(t, text, options = {}) {
     resizeTerminal(a.terminal, cols, rows);
     b.terminal.resize(cols, rows);
     assert.equal(Object.hasOwn(a.buffer, "_reflowSmaller"), false);
+    assert.equal(Object.hasOwn(a.buffer, "resize"), false);
     assertSameBuffer(a.terminal, b.terminal);
     assert.deepEqual(a.events, b.events);
     const positions = (s) => s.markers.map((m) => [m.line, m.isDisposed]);
@@ -198,4 +204,95 @@ test("restores the original resize method after a failed resize", async (t) => {
   assert.throws(() => resizeTerminal(a.terminal, 24, 12), /cancelled/);
   assert.equal(a.buffer._reflowSmaller, native);
   assert.equal(Object.hasOwn(a.buffer, "_reflowSmaller"), false);
+});
+
+test("widening reuses the head of each group without expanding discarded continuations", async (t) => {
+  const text =
+    history(2400, (i) => "\x1b[4:3;31m" + "é".repeat(45) + "abc" + "e\u0301" + i + "\x1b[0m") +
+    "\x1b7";
+  const { a, b, resize } = await setup(t, text, { scrollback: 5200 });
+  const first = a.buffer.lines.get(0);
+  const discarded = a.buffer.lines.get(1);
+  const expand = t.mock.method(discarded, "resize");
+  for (const session of [a, b]) session.buffer.ydisp = 47;
+  resize(80);
+  assert.equal(expand.mock.callCount(), 0);
+  assert.ok(a.buffer.lines.get(0) === first, "the first physical row stays attached");
+  assert.equal(a.buffer.lines.length, 2401);
+  await Promise.all([a, b].map(({ terminal }) => write(terminal, "\x1b8!\r\nnext")));
+  assertSameBuffer(a.terminal, b.terminal);
+});
+
+test("respects the wrapped cursor when there are more merges below it", async (t) => {
+  const text = history(2200, (i) => String(i) + "z".repeat(60)) + "\x1b[7A";
+  const { resize } = await setup(t, text, { scrollback: 5000 });
+  resize(90);
+});
+
+test("keeps batched cells independent across partial joins, native resizes and recycling", async (t) => {
+  const text = history(4350, (i) => "line" + i + "-" + "a".repeat(32));
+  const { a, b, resize } = await setup(t, text, { scrollback: 9000 });
+  resize(24);
+  const one = a.buffer.lines.get(1)._data;
+  const two = a.buffer.lines.get(3)._data;
+  assert.ok(one.buffer === two.buffer, "two continuations share an allocation");
+  assert.ok(Math.abs(one.byteOffset - two.byteOffset) >= one.byteLength, "no overlapping cells");
+  resize(30);
+  resize(47);
+  resize(82);
+  resize(38);
+  // A simultaneous height change bypasses the width-only adapter.
+  resize(88, 15);
+  for (const { terminal } of [a, b]) terminal.options.scrollback = 4200;
+  await Promise.all([a, b].map(({ terminal }) => write(terminal, "\r\nnew row".repeat(180))));
+  assertSameBuffer(a.terminal, b.terminal);
+  resize(48, 15);
+  resize(80, 15);
+});
+
+test("lets xterm handle wide glyph padding and alternate-screen changes on a large history", async (t) => {
+  const text = history(2200, (i) => "x".repeat(47) + "界" + i);
+  const { a, b, resize } = await setup(t, text, { scrollback: 5200 });
+  await Promise.all([a, b].map(({ terminal }) => write(terminal, "\x1b[?1049hfull screen")));
+  resize(74);
+  resize(37);
+  await Promise.all([a, b].map(({ terminal }) => write(terminal, "\x1b[?1049l")));
+  assertSameBuffer(a.terminal, b.terminal);
+});
+
+test("reuses spare capacity on reversal and returns idle compaction to xterm at rest", async (t) => {
+  const terminal = new Terminal({ cols: 88, rows: 12, scrollback: 5000 });
+  t.after(() => {
+    cancelReflowCleanup(terminal);
+    terminal.dispose();
+  });
+  await write(
+    terminal,
+    history(4500, (i) => "short " + i),
+  );
+  const row = terminal._core.buffer.lines.get(60);
+  const storage = row._data.buffer;
+  resizeTerminal(terminal, 42, 12);
+  await wait(50);
+  resizeTerminal(terminal, 88, 12);
+  assert.ok(row._data.buffer === storage, "a quick reversal reuses the original capacity");
+  resizeTerminal(terminal, 42, 12);
+  for (let i = 0; i < 200 && row._data.buffer === storage; i++) await wait(20);
+  assert.equal(row._data.buffer.byteLength, row._data.byteLength);
+  assert.equal(row.translateToString(true), "short 60");
+});
+
+test("removes the widening adapter after a failed resize", async (t) => {
+  const { a } = await setup(
+    t,
+    history(4200, () => "data"),
+    { scrollback: 5000 },
+  );
+  const native = a.buffer.resize;
+  t.mock.method(a.terminal, "resize", () => {
+    throw new Error("cancelled");
+  });
+  assert.throws(() => resizeTerminal(a.terminal, 80, 12), /cancelled/);
+  assert.equal(a.buffer.resize, native);
+  assert.equal(Object.hasOwn(a.buffer, "resize"), false);
 });
