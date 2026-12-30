@@ -40,8 +40,10 @@ test("forwards short prompts immediately and checks progress across many small w
   assert.equal(pty.pause.mock.callCount(), 1);
   acknowledge();
   assert.equal(turns.length, 1);
+  assert.equal(output.hasBacklog, true);
   assert.equal(pty.resume.mock.callCount(), 0);
   drain();
+  assert.equal(output.hasBacklog, false);
   assert.equal(pty.resume.mock.callCount(), 1);
   assert.equal(
     writes.map(({ text }) => text).join(""),
@@ -120,6 +122,17 @@ test("tiny chunks yield to a second session and retain order during a refill", (
   slow.drain();
   assert.equal(slow.writes.map(({ text }) => text).join(""), text + "end");
   assert.ok(slow.writes.length < 140);
+});
+
+test("tracks short writes still in xterm before the first flow control checkpoint", async (t) => {
+  const terminal = new Terminal({ cols: 80, rows: 4 });
+  t.after(() => terminal.dispose());
+  const output = new TerminalOutput(terminal, {});
+  const parsed = new Promise((resolve) => terminal.onWriteParsed(resolve));
+  output.write("\x1b[2J");
+  assert.equal(output.hasBacklog, true);
+  await parsed;
+  assert.equal(output.hasBacklog, false);
 });
 
 test("xterm parses a split emoji and escape sequence with no renderer attached", async (t) => {

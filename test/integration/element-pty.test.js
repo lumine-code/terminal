@@ -532,6 +532,30 @@ describe("TerminalElement PTY restart and resizing", () => {
       assert.equal(frames.at(-1), "prompt x");
     });
 
+    it("keeps an erase in the next parser window hidden after input", async (t) => {
+      const { terminal, pty } = element;
+      const parsed = () => new Promise((resolve) => terminal.write("", resolve));
+      terminal.write("original");
+      await parsed();
+      await triggerPtyResize(t);
+      const frames = [];
+      const line = () => terminal.buffer.active.getLine(0).translateToString(true);
+      terminal.onRender(() => frames.push(line()));
+      // The first window leaves the old text intact. The same PTY message
+      // already contains an erase that the parser has not reached yet.
+      pty.emitter.emit("data", "\r".repeat(32 * 1024) + "\x1b[2J\x1b[H");
+      terminal.input("x");
+      await window.waitForFrames(() => line() === "", {
+        description: "parse the erase from the second window",
+      });
+      element.flushXtermRender();
+      assert.ok(!frames.includes(""), "the queued erase was painted");
+      pty.emitter.emit("data", "prompt x");
+      await parsed();
+      element.flushXtermRender();
+      assert.equal(frames.at(-1), "prompt x");
+    });
+
     it("leaves a resize repaint held for terminal-generated status replies", async (t) => {
       await triggerPtyResize(t);
       const { terminal, pty } = element;
@@ -561,6 +585,56 @@ describe("TerminalElement PTY restart and resizing", () => {
       assert.equal(line.translateToString(true), "valueRED");
       assert.equal(line.getCell(5).getFgColor(), 1);
       assert.equal(modes.synchronizedOutput, false);
+    });
+
+    it("presents each complete synchronized update without a second quiet period", async (t) => {
+      await triggerPtyResize(t);
+      const { terminal, pty } = element;
+      const parsed = () => new Promise((resolve) => terminal.write("", resolve));
+      const frames = [];
+      terminal.onRender(() =>
+        frames.push(terminal.buffer.active.getLine(0).translateToString(true)),
+      );
+      for (const value of ["first", "second", "third"]) {
+        pty.emitter.emit("data", "\x1b[?2026h\x1b[2J\x1b[H" + value + "\x1b[?20");
+        await parsed();
+        element.flushXtermRender();
+        assert.equal(terminal.modes.synchronizedOutputMode, true);
+        assert.notEqual(frames.at(-1), value);
+        pty.emitter.emit("data", "26l");
+        await parsed();
+        element.flushXtermRender();
+        assert.equal(terminal.modes.synchronizedOutputMode, false);
+        assert.equal(frames.at(-1), value);
+      }
+    });
+
+    it("shows a drained parser turn when a slow handler outlasts the first paint timer", async (t) => {
+      await triggerPtyResize(t);
+      const { terminal, pty } = element;
+      const resume = Promise.withResolvers();
+      const entered = Promise.withResolvers();
+      const listener = terminal.parser.registerOscHandler(1234, () => {
+        entered.resolve();
+        return resume.promise;
+      });
+      t.after(() => listener.dispose());
+      const frames = [];
+      terminal.onRender(() =>
+        frames.push(terminal.buffer.active.getLine(0).translateToString(true)),
+      );
+      pty.emitter.emit("data", "\x1b[2J\x1b[Hpart\x1b]1234;wait\x07ial");
+      await entered.promise;
+      try {
+        await wait(55);
+        element.flushXtermRender();
+        assert.ok(!frames.includes("part"));
+      } finally {
+        resume.resolve(true);
+      }
+      await new Promise((resolve) => terminal.write("", resolve));
+      element.flushXtermRender();
+      assert.equal(frames.at(-1), "partial");
     });
 
     it("eventually shows a deliberate clear and restores normal rendering", async (t) => {

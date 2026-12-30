@@ -177,6 +177,105 @@ describe("Terminal layout resize sessions", () => {
     assert.deepEqual(globalThis.callArgs(resize), [[initial.cols, target.rows]]);
   });
 
+  for (const queued of [true, false]) {
+    it(
+      "keeps the old frame across a second resize while an erase is " +
+        (queued ? "queued" : "visible in the buffer"),
+      async (t) => {
+        await writeOutput(terminal, "original");
+        const change = (width) => {
+          const drag = begin(t, true);
+          element.style.width = width + "px";
+          drag.dispose();
+        };
+        change(530);
+        const old = terminal.cols;
+        const frames = [];
+        terminal.onRender(() =>
+          frames.push([terminal.cols, terminal.buffer.active.getLine(0).translateToString(true)]),
+        );
+        element.pty.emitter.emit("data", "\x1b[2J\x1b[H");
+        if (!queued) await writeOutput(terminal, "");
+        change(430);
+        await writeOutput(terminal, "");
+        change(350);
+        const final = fit.proposeDimensions();
+        element.flushXtermRender();
+        assert.equal(terminal.cols, old);
+        assert.equal(resize.mock.callCount(), 1);
+        assert.deepEqual(frames, []);
+        element.pty.emitter.emit("data", "replacement");
+        await window.waitForFrames(() => frames.length > 0, {
+          description: "paint the completed redraw at the last width",
+        });
+        assert.deepEqual(frames[0], [final.cols, "replacement"]);
+        assert.equal(resize.mock.callCount(), 2);
+        assert.deepEqual(globalThis.callArgs(resize)[1], [final.cols, final.rows]);
+      },
+    );
+  }
+
+  it("keeps a scrolled selection when the shell clears the screen below it", async (t) => {
+    await writeOutput(
+      terminal,
+      Array.from({ length: 240 }, (_, i) => "line " + i + "\r\n").join(""),
+    );
+    terminal.scrollToLine(80);
+    terminal.select(0, 83, 7);
+    const first = begin(t);
+    element.style.width = "530px";
+    first.dispose();
+    element.pty.emitter.emit("data", "\x1b[2J\x1b[H");
+    await writeOutput(terminal, "");
+    const second = begin(t);
+    element.style.width = "370px";
+    const final = fit.proposeDimensions();
+    second.dispose();
+    assert.equal(terminal.cols, final.cols);
+    assert.equal(resize.mock.callCount(), 2);
+    assert.equal(terminal.buffer.active.viewportY, 80);
+    assert.equal(terminal.getSelection(), "line 83");
+    element.pty.emitter.emit("data", "new prompt");
+    await writeOutput(terminal, "");
+    assert.equal(terminal.buffer.active.viewportY, 80);
+    assert.equal(terminal.getSelection(), "line 83");
+  });
+
+  it("finishes a second fit after an intentional clear with no replacement", async (t) => {
+    await writeOutput(terminal, "original");
+    const drag = begin(t);
+    element.style.width = "530px";
+    drag.dispose();
+    element.pty.emitter.emit("data", "\x1b[2J\x1b[H");
+    await writeOutput(terminal, "");
+    const next = begin(t);
+    element.style.width = "380px";
+    next.dispose();
+    const final = fit.proposeDimensions();
+    assert.equal(resize.mock.callCount(), 1);
+    await window.waitForFrames(
+      () => terminal.cols === final.cols && resize.mock.callCount() === 2,
+      {
+        description: "let the bounded erase hold expire",
+      },
+    );
+    assert.equal(terminal.buffer.active.getLine(0).translateToString(true), "");
+  });
+
+  it("resumes a renderer-only fit on the first complete frame without sending a PTY resize", async () => {
+    await writeOutput(terminal, "\x1b[?2026h");
+    element.div.terminal.style.width = "370px";
+    const target = fit.proposeDimensions();
+    assert.ok(target.cols < initial.cols);
+    element.fitTerminal();
+    assert.equal(terminal.cols, initial.cols);
+    await writeOutput(terminal, "done\x1b[?2026l");
+    await window.waitForFrames(() => terminal.cols === target.cols, {
+      description: "fit the renderer after synchronized output",
+    });
+    assert.equal(resize.mock.callCount(), 0);
+  });
+
   it("keeps the previous canvas through a synchronized update and fits only the latest width", async (t) => {
     await writeOutput(terminal, "before");
     element.flushXtermRender();
