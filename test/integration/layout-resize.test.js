@@ -276,6 +276,52 @@ describe("Terminal layout resize sessions", () => {
     assert.equal(resize.mock.callCount(), 0);
   });
 
+  it("defers a masked dock resize until reveal and retires its listener on move", async (t) => {
+    const dock = lumine.workspace.getBottomDock();
+    const model = element.model;
+    const pane = dock.getActivePane();
+    let visible = true;
+    let callback;
+    const dispose = t.mock.fn();
+    t.mock.method(dock, "isContentVisible", () => visible);
+    t.mock.method(dock, "onDidChangeContentVisibility", (fn) => {
+      callback = fn;
+      return { dispose };
+    });
+    t.mock.method(pane, "getActiveItem", () => model);
+    const previousPane = model.pane;
+    t.after(() => {
+      model.pane = previousPane;
+    });
+    model.moveToPane(pane);
+    await writeOutput(terminal, "original");
+    const service = terminal._core._renderService;
+    const paints = [];
+    terminal.onRender(() =>
+      paints.push([terminal.cols, terminal.buffer.active.getLine(0).translateToString(true)]),
+    );
+    visible = false;
+    callback(false);
+    service._handleIntersectionChange({ isIntersecting: false });
+    const drag = begin(t);
+    element.div.terminal.style.width = "370px";
+    const final = fit.proposeDimensions();
+    drag.dispose();
+    element.refitTerminal();
+    assert.equal(resize.mock.callCount(), 0);
+    assert.equal(terminal.cols, initial.cols);
+    await writeOutput(terminal, "\rreturned");
+    visible = true;
+    callback(true);
+    assert.deepEqual(paints.at(-1), [final.cols, "returned"]);
+    assert.deepEqual(globalThis.callArgs(resize), [[final.cols, final.rows]]);
+    model.moveToPane(lumine.workspace.getCenter().getActivePane());
+    assert.equal(dispose.mock.callCount(), 1);
+    element.div.terminal.style.width = "435px";
+    callback(true);
+    assert.equal(terminal.cols, final.cols);
+  });
+
   it("keeps the previous canvas through a synchronized update and fits only the latest width", async (t) => {
     await writeOutput(terminal, "before");
     element.flushXtermRender();

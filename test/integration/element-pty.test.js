@@ -587,6 +587,89 @@ describe("TerminalElement PTY restart and resizing", () => {
       assert.equal(modes.synchronizedOutput, false);
     });
 
+    it("presents a drained plain stream on each requested frame after resize", async (t) => {
+      await triggerPtyResize(t);
+      const { terminal, pty } = element;
+      const frames = [];
+      terminal.onRender(() =>
+        frames.push(terminal.buffer.active.getLine(0).translateToString(true)),
+      );
+      for (const value of ["first", "second", "third"]) {
+        pty.emitter.emit("data", "\x1b[2J\x1b[H" + value);
+        await new Promise((resolve) => terminal.write("", resolve));
+        element.flushXtermRender();
+        assert.equal(frames.at(-1), value);
+      }
+    });
+
+    it("does not paint a header alone when an erased screen arrives in parts", async (t) => {
+      const { terminal, pty } = element;
+      const parsed = () => new Promise((resolve) => terminal.write("", resolve));
+      terminal.write("old\r\nbody\r\nfooter");
+      await parsed();
+      await triggerPtyResize(t);
+      const frames = [];
+      terminal.onRender(() => {
+        const b = terminal.buffer.active;
+        frames.push([b.getLine(0).translateToString(true), b.getLine(2).translateToString(true)]);
+      });
+      pty.emitter.emit("data", "\x1b[2");
+      await parsed();
+      pty.emitter.emit("data", "J\x1b[Hheader");
+      await parsed();
+      element.flushXtermRender();
+      assert.ok(!frames.some(([header]) => header === "header"));
+      pty.emitter.emit("data", "\r\nbody\r\ncomplete");
+      await parsed();
+      element.flushXtermRender();
+      assert.deepEqual(frames.at(-1), ["header", "complete"]);
+    });
+
+    it("presents a shorter synchronized screen immediately and an ordinary shorter one at rest", async (t) => {
+      const { terminal, pty } = element;
+      const parsed = () => new Promise((resolve) => terminal.write("", resolve));
+      terminal.write("first\r\nsecond\r\nthird");
+      await parsed();
+      await triggerPtyResize(t);
+      const frames = [];
+      terminal.onRender(() =>
+        frames.push(terminal.buffer.active.getLine(0).translateToString(true)),
+      );
+      pty.emitter.emit("data", "\x1b[?2026h\x1b[2J\x1b[Hdone\r\nbody\x1b[?2026l");
+      await parsed();
+      element.flushXtermRender();
+      assert.equal(frames.at(-1), "done");
+      pty.emitter.emit("data", "\x1b[2J\x1b[Hshort");
+      await window.waitForFrames(() => frames.at(-1) === "short", {
+        description: "present a deliberately shorter screen",
+      });
+    });
+
+    it("keeps a split redraw hidden through a tab switch", async (t) => {
+      const { terminal, pty } = element;
+      await new Promise((resolve) => terminal.write("original", resolve));
+      await triggerPtyResize(t);
+      const frames = [];
+      terminal.onRender(() =>
+        frames.push(terminal.buffer.active.getLine(0).translateToString(true)),
+      );
+      pty.emitter.emit("data", "\x1b[2J\x1b[H");
+      await new Promise((resolve) => terminal.write("", resolve));
+      element.style.display = "none";
+      await window.waitForFrames(() => terminal._core._renderService._isPaused, {
+        description: "pause the tab during an unfinished repaint",
+      });
+      element.style.display = "";
+      await window.waitForFrames(() => !terminal._core._renderService._isPaused, {
+        description: "reveal the tab before the replacement arrives",
+      });
+      pty.emitter.emit("data", "replacement");
+      await window.waitForFrames(() => frames.includes("replacement"), {
+        description: "present the replacement",
+      });
+      assert.ok(!frames.includes(""), "exposed a partial erase during the tab switch");
+    });
+
     it("presents each complete synchronized update without a second quiet period", async (t) => {
       await triggerPtyResize(t);
       const { terminal, pty } = element;
