@@ -72,7 +72,7 @@
     }
   },
   "dependencies": {
-    "@lumine-code/etch": "github:lumine-code/etch#fe98a8fde74ce6a0e4b2f18705d45210f9cdaec3",
+    "@lumine-code/etch": "github:lumine-code/etch#38dc2a4768634998d04632a3c6ce2022fd244902",
     "@lumine-code/node-pty": "github:lumine-code/node-pty#c628d8e402b4da1fbf2f38f4e3736b2778e5c4fb",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/addon-image": "^0.9.0",
